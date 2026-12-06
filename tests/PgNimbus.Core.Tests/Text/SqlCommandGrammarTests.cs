@@ -52,6 +52,21 @@ public class SqlCommandGrammarTests
     [Arguments("SET work_mem |", "TO")]
     [Arguments("COPY public.orders |", "FROM")]
     [Arguments("COPY public.orders FROM STDIN WITH (FORMAT |", "CSV")]
+    // PostgreSQL 19
+    [Arguments("EXPLAIN (ANALYZE, |", "IO")]
+    [Arguments("COPY public.orders TO STDOUT WITH (FORMAT |", "JSON")]
+    [Arguments("COPY public.orders FROM STDIN WITH (|", "REJECT_LIMIT")]
+    [Arguments("COPY public.orders FROM STDIN WITH (ON_ERROR |", "SET_NULL")]
+    [Arguments("REPACK (|", "CONCURRENTLY")]
+    [Arguments("REPACK public.orders |", "USING INDEX")]
+    [Arguments("REPACK (CONCURRENTLY) public.orders USING |", "INDEX")]
+    [Arguments("CHECKPOINT (|", "MODE")]
+    [Arguments("CHECKPOINT (MODE |", "SPREAD")]
+    [Arguments("WAIT |", "FOR LSN")]
+    [Arguments("WAIT FOR LSN '0/306EE20' |", "WITH (")]
+    [Arguments("WAIT FOR LSN '0/306EE20' WITH (|", "TIMEOUT")]
+    [Arguments("ALTER TABLE public.orders ALTER CONSTRAINT amount_positive |", "NOT ENFORCED")]
+    [Arguments("ALTER TABLE public.orders ALTER CONSTRAINT amount_positive NOT |", "ENFORCED")]
     public async Task The_keywords_that_come_next(string marked, string expected)
     {
         await Assert.That(At(marked)!.Keywords).Contains(expected);
@@ -106,6 +121,9 @@ public class SqlCommandGrammarTests
     [Arguments("CREATE SCHEMA s AUTHORIZATION |", SqlObjectKind.Role)]
     [Arguments("CREATE TRIGGER t BEFORE INSERT ON |", SqlObjectKind.Table)]
     [Arguments("CREATE DOMAIN d AS |", SqlObjectKind.Type)]
+    [Arguments("REPACK |", SqlObjectKind.Table)]
+    [Arguments("REPACK (CONCURRENTLY) |", SqlObjectKind.Table)]
+    [Arguments("REPACK public.orders USING INDEX |", SqlObjectKind.Index)]
     public async Task The_objects_that_come_next(string marked, SqlObjectKind expected)
     {
         await Assert.That(At(marked)!.Objects).IsEqualTo(expected);

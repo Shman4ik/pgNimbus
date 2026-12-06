@@ -197,6 +197,27 @@ public class SqlKeywordGrammarTests
     }
 
     [Test]
+    public async Task After_a_value_window_function_PostgreSQL_19_may_skip_nulls_first()
+    {
+        static char WithLag(string name) => name == "lag" ? 'w' : Kinds(name);
+
+        await Assert.That(At("SELECT lag(a) |", WithLag).Keywords).IsEquivalentTo(new[] { "OVER", "IGNORE NULLS", "RESPECT NULLS" });
+        await Assert.That(At("SELECT lag(a) IGNORE NULLS |", WithLag).Keywords).IsEquivalentTo(new[] { "OVER" });
+        await Assert.That(At("SELECT row_number() |", Kinds).Keywords).DoesNotContain("IGNORE NULLS");
+    }
+
+    [Test]
+    [Arguments("INSERT INTO t VALUES (1) ON CONFLICT (id) |", "DO SELECT")]
+    [Arguments("INSERT INTO t VALUES (1) ON CONFLICT (id) DO |", "SELECT")]
+    [Arguments("INSERT INTO t VALUES (1) ON CONFLICT (id) DO SELECT |", "RETURNING")]
+    [Arguments("|", "REPACK")]
+    [Arguments("|", "WAIT FOR LSN")]
+    public async Task PostgreSQL_19s_new_words_are_offered(string marked, string expected)
+    {
+        await Assert.That(At(marked).Keywords).Contains(expected);
+    }
+
+    [Test]
     [Arguments("SELECT count(*) |", true)]
     [Arguments("SELECT rank(1) |", true)]
     [Arguments("SELECT my_function(a) |", true)] // unknown: offered, last

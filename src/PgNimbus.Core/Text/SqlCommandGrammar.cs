@@ -154,7 +154,7 @@ public static class SqlCommandGrammar
     private static readonly string[] ExplainOptions =
     [
         "ANALYZE", "BUFFERS", "VERBOSE", "COSTS", "SETTINGS", "WAL", "TIMING", "SUMMARY", "FORMAT", "GENERIC_PLAN",
-        "SERIALIZE", "MEMORY",
+        "SERIALIZE", "MEMORY", "IO",
     ];
 
     private static readonly string[] VacuumOptions =
@@ -166,7 +166,7 @@ public static class SqlCommandGrammar
     private static readonly string[] CopyOptions =
     [
         "FORMAT", "HEADER", "DELIMITER", "NULL", "QUOTE", "ESCAPE", "ENCODING", "FREEZE", "FORCE_QUOTE", "FORCE_NOT_NULL",
-        "FORCE_NULL", "DEFAULT", "ON_ERROR",
+        "FORCE_NULL", "DEFAULT", "ON_ERROR", "REJECT_LIMIT", "LOG_VERBOSITY", "FORCE_ARRAY",
     ];
 
     private static readonly string[] LockModes =
@@ -230,6 +230,9 @@ public static class SqlCommandGrammar
             "analyze" or "analyse" => Analyze(c),
             "reindex" => Reindex(c),
             "cluster" => Cluster(c),
+            "repack" => Repack(c),
+            "checkpoint" => Checkpoint(c),
+            "wait" => Wait(c),
             "refresh" => Refresh(c),
             "set" => Set(c),
             "reset" => Reset(c),
@@ -932,6 +935,19 @@ public static class SqlCommandGrammar
                     return columns with { Keywords = ["COLUMN", "CONSTRAINT"] };
                 }
 
+                // "ALTER CONSTRAINT name |": its attributes (ENFORCED for CHECK too since PostgreSQL 19).
+                if (c.Is(s + 1, "constraint"))
+                {
+                    return c.AtEnd(s + 2) ? null : c.Word(c.Count - 1) switch
+                    {
+                        "not" => Keywords("ENFORCED", "DEFERRABLE"),
+                        "initially" => Keywords("DEFERRED", "IMMEDIATE"),
+                        "no" => Keywords("INHERIT"),
+                        _ => Keywords("ENFORCED", "NOT ENFORCED", "DEFERRABLE", "NOT DEFERRABLE", "INITIALLY DEFERRED",
+                            "INITIALLY IMMEDIATE", "INHERIT", "NO INHERIT"),
+                    };
+                }
+
                 var altered = c.Is(s + 1, "column") ? s + 2 : s + 1;
                 if (c.AtEnd(altered))
                 {
@@ -1260,6 +1276,92 @@ public static class SqlCommandGrammar
         return c.AtEnd(i) ? Keywords("USING") : c.Is(i, "using") && c.AtEnd(i + 1) ? Objects(SqlObjectKind.Index) : null;
     }
 
+    /// <summary>
+    /// PostgreSQL 19: <c>REPACK [ ( VERBOSE | ANALYZE | CONCURRENTLY [ boolean ] [, …] ) ]
+    /// [ table [ ( column [, …] ) ] [ USING INDEX [ index ] ] ]</c>.
+    /// </summary>
+    private static SqlCommandAdvice? Repack(Cursor c)
+    {
+        if (c.OpenParen(1) is { } open && open == 1)
+        {
+            return c.Is(c.Count - 1, SqlTokenKind.OpenParen) || c.Is(c.Count - 1, SqlTokenKind.Comma)
+                ? Keywords("CONCURRENTLY", "VERBOSE", "ANALYZE")
+                : null;
+        }
+
+        var i = 1;
+        if (c.Is(i, SqlTokenKind.OpenParen))
+        {
+            while (i < c.Count && !c.Is(i, SqlTokenKind.CloseParen))
+            {
+                i++;
+            }
+
+            i++;
+        }
+
+        if (c.AtEnd(i))
+        {
+            return Objects(SqlObjectKind.Table, i == 1 ? ["(", "USING INDEX"] : ["USING INDEX"]);
+        }
+
+        if (c.Is(i, "using"))
+        {
+            return c.AtEnd(i + 1) ? Keywords("INDEX") : null;
+        }
+
+        if (!c.Name(ref i, out _))
+        {
+            return null;
+        }
+
+        return c.AtEnd(i) ? Keywords("USING INDEX")
+            : c.Is(i, "using") && c.AtEnd(i + 1) ? Keywords("INDEX")
+            : c.Is(i, "using") && c.Is(i + 1, "index") && c.AtEnd(i + 2) ? Objects(SqlObjectKind.Index)
+            : null;
+    }
+
+    /// <summary>PostgreSQL 19's options: <c>CHECKPOINT ( FLUSH_UNLOGGED [ boolean ] | MODE { FAST | SPREAD } [, …] )</c>.</summary>
+    private static SqlCommandAdvice? Checkpoint(Cursor c)
+    {
+        if (c.Count == 1)
+        {
+            return Keywords("(");
+        }
+
+        if (c.OpenParen(1) is not { } open || open != 1)
+        {
+            return null;
+        }
+
+        return c.Word(c.Count - 1) switch
+        {
+            "mode" => Keywords("FAST", "SPREAD"),
+            _ when c.Is(c.Count - 1, SqlTokenKind.OpenParen) || c.Is(c.Count - 1, SqlTokenKind.Comma) => Keywords("FLUSH_UNLOGGED", "MODE"),
+            _ => null,
+        };
+    }
+
+    /// <summary>PostgreSQL 19: <c>WAIT FOR LSN 'lsn' [ WITH ( MODE '…' | TIMEOUT '…' | NO_THROW [, …] ) ]</c>.</summary>
+    private static SqlCommandAdvice? Wait(Cursor c)
+    {
+        if (c.IndexOf(1, "with") is { } with && c.OpenParen(with + 1) is { } open && open == with + 1)
+        {
+            return c.Is(c.Count - 1, SqlTokenKind.OpenParen) || c.Is(c.Count - 1, SqlTokenKind.Comma)
+                ? Keywords("TIMEOUT", "MODE", "NO_THROW")
+                : null;
+        }
+
+        return c.Word(c.Count - 1) switch
+        {
+            "wait" when c.Count == 1 => Keywords("FOR LSN"),
+            "for" when c.Count == 2 => Keywords("LSN"),
+            _ when c.Count == 4 && c.Is(3, SqlTokenKind.String) => Keywords("WITH ("),
+            "with" => Keywords("("),
+            _ => null,
+        };
+    }
+
     private static SqlCommandAdvice? Refresh(Cursor c)
     {
         return c.Count switch
@@ -1424,7 +1526,9 @@ public static class SqlCommandGrammar
 
         if (c.IndexOf(i, "with") is { } with && c.OpenParen(with + 1) is { } options && options == with + 1)
         {
-            return c.Word(c.Count - 1) == "format" ? Keywords("CSV", "TEXT", "BINARY")
+            return c.Word(c.Count - 1) == "format" ? Keywords("CSV", "TEXT", "BINARY", "JSON")
+                : c.Word(c.Count - 1) == "on_error" ? Keywords("STOP", "IGNORE", "SET_NULL")
+                : c.Word(c.Count - 1) == "log_verbosity" ? Keywords("DEFAULT", "VERBOSE", "SILENT")
                 : c.Is(c.Count - 1, SqlTokenKind.OpenParen) || c.Is(c.Count - 1, SqlTokenKind.Comma) ? Keywords(CopyOptions)
                 : null;
         }

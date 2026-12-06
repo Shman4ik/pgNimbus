@@ -57,7 +57,7 @@ public static class SqlKeywordGrammar
         "COMMENT", "GRANT", "REVOKE", "COPY", "CALL", "DO", "MERGE", "VALUES", "TABLE", "LISTEN",
         "NOTIFY", "UNLISTEN", "LOCK", "REINDEX", "CLUSTER", "DISCARD", "PREPARE", "EXECUTE",
         "DEALLOCATE", "SAVEPOINT", "RELEASE", "START", "END", "ABORT", "CHECKPOINT", "IMPORT",
-        "REASSIGN", "RESET", "LOAD", "DECLARE", "FETCH", "MOVE", "CLOSE", "SECURITY",
+        "REASSIGN", "RESET", "LOAD", "DECLARE", "FETCH", "MOVE", "CLOSE", "SECURITY", "REPACK", "WAIT",
     ];
 
     // The two commands whose next word is fixed, offered whole too — first
@@ -67,6 +67,7 @@ public static class SqlKeywordGrammar
         {
             "INSERT" => ["INSERT INTO", s],
             "DELETE" => ["DELETE FROM", s],
+            "WAIT" => ["WAIT FOR LSN", s],
             _ => [s],
         })];
 
@@ -120,7 +121,7 @@ public static class SqlKeywordGrammar
         ["partition"] = ["ORDER BY", "ROWS", "RANGE", "GROUPS"],
         ["over"] = ["ROWS", "RANGE", "GROUPS"],
         ["when"] = ["THEN", .. PredicateOperators],
-        ["conflict"] = ["DO NOTHING", "DO UPDATE SET", "WHERE"],
+        ["conflict"] = ["DO NOTHING", "DO UPDATE SET", "DO SELECT", "WHERE"],
         ["merge"] = ["WHEN MATCHED", "WHEN NOT MATCHED", "AND", "OR", .. IsTests, "IN", "NOT", "LIKE", "BETWEEN"],
         ["then"] = ["WHEN", "ELSE", "END", .. ValueOperators],
         ["else"] = ["END", .. ValueOperators],
@@ -154,8 +155,8 @@ public static class SqlKeywordGrammar
         ["except"] = ["SELECT", "ALL", "DISTINCT", "VALUES", "TABLE"],
         ["intersect"] = ["SELECT", "ALL", "DISTINCT", "VALUES", "TABLE"],
         ["similar"] = ["TO"],
-        ["do"] = ["NOTHING", "UPDATE SET"],
-        ["conflict"] = ["DO NOTHING", "DO UPDATE SET", "ON CONSTRAINT"],
+        ["do"] = ["NOTHING", "UPDATE SET", "SELECT"],
+        ["conflict"] = ["DO NOTHING", "DO UPDATE SET", "DO SELECT", "ON CONSTRAINT"],
         ["matched"] = ["THEN", "AND"],
         ["within"] = ["GROUP"],
         ["explain"] = ["ANALYZE", "VERBOSE", "SELECT", "WITH", "INSERT", "UPDATE", "DELETE", "MERGE", "VALUES", "TABLE", "CREATE", "EXECUTE", "DECLARE"],
@@ -291,6 +292,19 @@ public static class SqlKeywordGrammar
             if (lastWord == "all" && tokens.Count >= 2 && WordOf(statement, tokens[^2]) is "union" or "except" or "intersect")
             {
                 return KeywordsOnly(["SELECT", "VALUES", "TABLE"]);
+            }
+
+            // PostgreSQL 19: "ON CONFLICT (id) DO SELECT |" returns the existing row; a lock
+            // or a WHERE may come first, and RETURNING is required.
+            if (lastWord == "select" && tokens.Count >= 2 && WordOf(statement, tokens[^2]) == "do" && HasWord(statement, tokens, "conflict"))
+            {
+                return KeywordsOnly(["RETURNING", "WHERE", .. Locking]);
+            }
+
+            // PostgreSQL 19: "lag(x) IGNORE NULLS |" takes its window next.
+            if (lastWord == "nulls" && tokens.Count >= 2 && WordOf(statement, tokens[^2]) is "ignore" or "respect")
+            {
+                return KeywordsOnly(["OVER"]);
             }
 
             // "WHEN NOT MATCHED THEN DO |"
@@ -543,7 +557,10 @@ public static class SqlKeywordGrammar
         var kind = CalledName(statement, tokens) is { } called ? callKind?.Invoke(called) ?? '\0' : 'f';
         if (kind == 'w')
         {
-            return KeywordsOnly(["OVER"]);
+            // PostgreSQL 19 lets the five value functions skip NULLs before their window.
+            return KeywordsOnly(CalledName(statement, tokens) is "lag" or "lead" or "first_value" or "last_value" or "nth_value"
+                ? ["OVER", "IGNORE NULLS", "RESPECT NULLS"]
+                : ["OVER"]);
         }
 
         // MERGE … ON <condition> |
