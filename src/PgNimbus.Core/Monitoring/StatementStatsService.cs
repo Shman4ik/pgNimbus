@@ -31,6 +31,16 @@ public sealed record StatementStat(
 
     /// <summary>Mean time per call in ms, or 0 when it never ran.</summary>
     public double MeanMs => Calls == 0 ? 0 : TotalMs / Calls;
+
+    /// <summary>
+    /// Executions that ran a cached generic plan (<c>generic_plan_calls</c>, PostgreSQL 19's
+    /// extension 1.13), or null when the server doesn't count them. Only a prepared
+    /// statement goes through the plan cache, so both counts stay 0 for one sent as text.
+    /// </summary>
+    public long? GenericPlanCalls { get; init; }
+
+    /// <summary>Executions planned for their own parameter values (<c>custom_plan_calls</c>), or null when not counted.</summary>
+    public long? CustomPlanCalls { get; init; }
 }
 
 /// <summary>Everything one read of pg_stat_statements returned for the current database.</summary>
@@ -100,11 +110,14 @@ public sealed class StatementStatsService(WriteGatedDataSource dataSource)
         var totalTime = columns.Contains("total_exec_time") ? "total_exec_time" : "total_time";
         var topLevel = columns.Contains("toplevel") ? "s.toplevel" : "true";
         var statsSince = columns.Contains("stats_since") ? "s.stats_since" : "NULL::timestamptz";
+        var planCalls = columns.Contains("generic_plan_calls") && columns.Contains("custom_plan_calls")
+            ? "s.generic_plan_calls, s.custom_plan_calls"
+            : "NULL::int8, NULL::int8";
 
         var sql = $"""
             SELECT s.userid::int8, COALESCE(r.rolname, s.userid::text), s.queryid, {topLevel},
                    COALESCE(left(s.query, {PreviewLength}), ''), s.calls, s.{totalTime}, s.rows,
-                   s.shared_blks_hit, s.shared_blks_read, {statsSince}
+                   s.shared_blks_hit, s.shared_blks_read, {statsSince}, {planCalls}
             FROM {view} s
             LEFT JOIN pg_catalog.pg_roles r ON r.oid = s.userid
             WHERE s.dbid = (SELECT oid FROM pg_catalog.pg_database WHERE datname = pg_catalog.current_database())
@@ -148,7 +161,11 @@ public sealed class StatementStatsService(WriteGatedDataSource dataSource)
                     reader.GetInt64(7),
                     reader.GetInt64(8),
                     reader.GetInt64(9),
-                    reader.IsDBNull(10) ? null : reader.GetDateTime(10)));
+                    reader.IsDBNull(10) ? null : reader.GetDateTime(10))
+                {
+                    GenericPlanCalls = reader.IsDBNull(11) ? null : reader.GetInt64(11),
+                    CustomPlanCalls = reader.IsDBNull(12) ? null : reader.GetInt64(12),
+                });
             }
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ObjectNotInPrerequisiteState)

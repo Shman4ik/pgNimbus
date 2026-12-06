@@ -19,6 +19,17 @@ public sealed partial record SlowQueryRow(int Rank, StatementActivity Activity, 
 
     public string Calls => Activity.Calls.ToString("N0", CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// How many calls ran a cached generic plan and how many a custom one (PostgreSQL 19+);
+    /// null where the server doesn't count them or the statement never went through the
+    /// plan cache (it wasn't prepared), so the cell has no tooltip.
+    /// </summary>
+    public string? CallsTip =>
+        Activity is { GenericPlanCalls: { } generic, CustomPlanCalls: { } custom } && generic + custom > 0
+            ? Strings.Monitoring_SlowPlanCallsTip(
+                generic.ToString("N0", CultureInfo.InvariantCulture), custom.ToString("N0", CultureInfo.InvariantCulture))
+            : null;
+
     public string Total => DurationText.Format(Activity.TotalMs);
 
     public string Mean => DurationText.Format(Activity.MeanMs);
@@ -229,8 +240,11 @@ public sealed partial class SlowQueriesViewModel : ObservableObject
 
         var text = await GetQueryTextAsync(target);
         var activity = target.Activity;
+        var plans = activity is { GenericPlanCalls: { } generic, CustomPlanCalls: { } custom } && generic + custom > 0
+            ? $"; {generic:N0} with a generic plan, {custom:N0} with a custom plan"
+            : "";
         var sql = $"""
-            -- From pg_stat_statements: {activity.Calls:N0} calls, {DurationText.FormatEnglish(activity.TotalMs)} in total, {DurationText.FormatEnglish(activity.MeanMs)} per call ({EnglishScopeText()}).
+            -- From pg_stat_statements: {activity.Calls:N0} calls{plans}, {DurationText.FormatEnglish(activity.TotalMs)} in total, {DurationText.FormatEnglish(activity.MeanMs)} per call ({EnglishScopeText()}).
             -- Its constants were replaced by $1, $2, …: put real values back before running it.
             {text}
             """;

@@ -139,4 +139,22 @@ public class StatementStatsIntervalTests
         var none = new StatementActivity(Stat(1, 1, 1), 1, 1, 1, 0, 0);
         await Assert.That(none.CacheHitRatio).IsNull();
     }
+
+    [Test]
+    public async Task Plan_cache_calls_are_subtracted_like_the_rest_and_stay_null_where_not_counted()
+    {
+        var interval = StatementStatsInterval.Between(
+            Snapshot(T0, 0, Stat(1, 100, 1000) with { GenericPlanCalls = 90, CustomPlanCalls = 10 }, Stat(2, 5, 50)),
+            Snapshot(T0, 0, Stat(1, 130, 1600) with { GenericPlanCalls = 118, CustomPlanCalls = 12 }, Stat(2, 7, 70)));
+
+        var counted = interval.Activity.Single(a => a.Statement.QueryId == 1);
+        await Assert.That(counted.GenericPlanCalls).IsEqualTo(28L);
+        await Assert.That(counted.CustomPlanCalls).IsEqualTo(2L);
+
+        var notCounted = interval.Activity.Single(a => a.Statement.QueryId == 2);
+        await Assert.That(notCounted.GenericPlanCalls).IsNull();
+
+        var cumulative = StatementActivity.Cumulative(Stat(3, 4, 40) with { GenericPlanCalls = 1, CustomPlanCalls = 3 });
+        await Assert.That(cumulative.CustomPlanCalls).IsEqualTo(3L);
+    }
 }

@@ -5559,6 +5559,10 @@
     <value>Счёт начался заново внутри интервала (сброс или вытеснение), поэтому это охватывает только его часть</value>
     <comment>Slow Queries window: tooltip of the ↺ mark in front of a statement.</comment>
   </data>
+  <data name="Monitoring_SlowPlanCallsTip" xml:space="preserve">
+    <value>{generic} с общим планом, {custom} со специализированным планом</value>
+    <comment>Slow Queries window: tooltip of a Calls cell on PostgreSQL 19+, how many of the calls ran a cached generic plan and how many were planned for their own parameter values. {generic} and {custom} are counts, such as 1,200.</comment>
+  </data>
   <data name="Monitoring_SlowNotInstalledTitle" xml:space="preserve">
     <value>pg_stat_statements не установлено в этой базе данных</value>
     <comment>Slow Queries window: heading of the card shown when the extension is missing. pg_stat_statements is a PostgreSQL extension name.</comment>

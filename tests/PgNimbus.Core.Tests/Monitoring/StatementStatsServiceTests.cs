@@ -162,4 +162,48 @@ public class StatementStatsServiceTests
         await Assert.That(snapshot.Statements.Any(s => InternalSql.IsTagged(s.Query))).IsFalse();
         await Assert.That(snapshot.OwnStatements).IsGreaterThan(0);
     }
+
+    [Test]
+    public async Task A_prepared_statement_is_split_into_generic_and_custom_plans_where_the_server_counts_them()
+    {
+        await using var dataSource = await ServerAsync(needsPreload: true);
+        await ExecuteAsync(dataSource, "CREATE EXTENSION IF NOT EXISTS pg_stat_statements");
+        await ExecuteAsync(dataSource, "ALTER EXTENSION pg_stat_statements UPDATE");
+        await ExecuteAsync(dataSource, "SELECT pg_stat_statements_reset()");
+
+        // Only a prepared statement goes through the plan cache: five custom plans,
+        // then the generic one when it is no worse.
+        await using (var connection = await dataSource.OpenConnectionAsync())
+        {
+            await using var command = new NpgsqlCommand(
+                "SELECT count(*) AS pgnimbus_prepared FROM generate_series(1, 2000) g WHERE g > $1", connection);
+            command.Parameters.Add(new NpgsqlParameter { NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Integer });
+            await command.PrepareAsync();
+            for (var i = 0; i < 8; i++)
+            {
+                command.Parameters[0].Value = i;
+                await command.ExecuteScalarAsync();
+            }
+        }
+
+        var read = await new StatementStatsService(dataSource).ReadAsync(CancellationToken.None);
+        var stat = read.Snapshot!.Statements.Single(s => s.Query.Contains("pgnimbus_prepared", StringComparison.Ordinal));
+
+        int serverMajor;
+        await using (var connection = await dataSource.OpenConnectionAsync())
+        {
+            serverMajor = connection.PostgreSqlVersion.Major;
+        }
+
+        if (serverMajor >= 19)
+        {
+            await Assert.That(stat.GenericPlanCalls + stat.CustomPlanCalls).IsEqualTo(stat.Calls);
+            await Assert.That(stat.CustomPlanCalls ?? 0).IsGreaterThan(0L);
+        }
+        else
+        {
+            await Assert.That(stat.GenericPlanCalls).IsNull();
+            await Assert.That(stat.CustomPlanCalls).IsNull();
+        }
+    }
 }

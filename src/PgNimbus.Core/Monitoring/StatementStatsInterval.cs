@@ -37,9 +37,19 @@ public sealed record StatementActivity(
     public double? CacheHitRatio =>
         SharedBlocksHit + SharedBlocksRead == 0 ? null : (double)SharedBlocksHit / (SharedBlocksHit + SharedBlocksRead);
 
+    /// <summary>Of <see cref="Calls"/>, those that ran a cached generic plan; null when the server doesn't count them.</summary>
+    public long? GenericPlanCalls { get; init; }
+
+    /// <summary>Of <see cref="Calls"/>, those planned for their own parameter values; null when not counted.</summary>
+    public long? CustomPlanCalls { get; init; }
+
     /// <summary>Everything the entry has counted since it was created.</summary>
     public static StatementActivity Cumulative(StatementStat stat, bool restarted = false) =>
-        new(stat, stat.Calls, stat.TotalMs, stat.Rows, stat.SharedBlocksHit, stat.SharedBlocksRead, restarted);
+        new(stat, stat.Calls, stat.TotalMs, stat.Rows, stat.SharedBlocksHit, stat.SharedBlocksRead, restarted)
+        {
+            GenericPlanCalls = stat.GenericPlanCalls,
+            CustomPlanCalls = stat.CustomPlanCalls,
+        };
 }
 
 /// <summary>What changed between two reads of pg_stat_statements.</summary>
@@ -131,10 +141,16 @@ public static class StatementStatsInterval
                 Math.Max(0, stat.TotalMs - before.TotalMs),
                 Math.Max(0, stat.Rows - before.Rows),
                 Math.Max(0, stat.SharedBlocksHit - before.SharedBlocksHit),
-                Math.Max(0, stat.SharedBlocksRead - before.SharedBlocksRead)));
+                Math.Max(0, stat.SharedBlocksRead - before.SharedBlocksRead))
+            {
+                GenericPlanCalls = Delta(stat.GenericPlanCalls, before.GenericPlanCalls),
+                CustomPlanCalls = Delta(stat.CustomPlanCalls, before.CustomPlanCalls),
+            });
         }
 
         return new StatementInterval(activity, ViewReset: false, evicted);
+
+        static long? Delta(long? now, long? then) => now is { } a && then is { } b ? Math.Max(0, a - b) : null;
     }
 
     /// <summary>
