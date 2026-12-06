@@ -147,12 +147,20 @@ public static class ExplainTextFormatter
         {
             // Buffer counters and I/O timings are folded into single aggregate lines
             // below (matching EXPLAIN (FORMAT TEXT)) rather than one line per counter.
-            if (IsBufferBlockKey(key) || key is "I/O Read Time" or "I/O Write Time")
+            if (IsBufferBlockKey(key) || key is "I/O Read Time" or "I/O Write Time" || IsIoKey(key) || IsWalKey(key))
             {
                 continue;
             }
 
             sb.Append(detailIndent).Append(key).Append(": ").AppendLine(value);
+        }
+
+        foreach (var folded in new[] { FormatPrefetch(node.Details), FormatIo(node.Details), FormatWal(node.Details) })
+        {
+            if (folded is not null)
+            {
+                sb.Append(detailIndent).AppendLine(folded);
+            }
         }
 
         if (FormatBuffers(node.Details) is { } buffers)
@@ -240,6 +248,70 @@ public static class ExplainTextFormatter
         {
             parts.Add(Invariant($"{label}={ms:F3}"));
         }
+    }
+
+    /// <summary>PostgreSQL 19's EXPLAIN (IO) figures, folded onto psql's <c>Prefetch:</c> and <c>I/O:</c> lines.</summary>
+    private static readonly (string Key, string Label, bool Decimal)[] PrefetchKeys =
+    [
+        ("Average Prefetch Distance", "avg", true), ("Max Prefetch Distance", "max", false), ("Prefetch Capacity", "capacity", false),
+    ];
+
+    private static readonly (string Key, string Label, bool Decimal)[] IoKeys =
+    [
+        ("I/O Count", "count", false), ("I/O Waits", "waits", false), ("Average I/O Size", "size", true),
+        ("Average I/Os In Progress", "in-progress", true),
+    ];
+
+    /// <summary>EXPLAIN (WAL)'s counters; psql prints the non-zero ones on one <c>WAL:</c> line.</summary>
+    private static readonly (string Key, string Label, bool Decimal)[] WalKeys =
+    [
+        ("WAL Records", "records", false), ("WAL FPI", "fpi", false), ("WAL Bytes", "bytes", false),
+        ("WAL FPI Bytes", "fpi bytes", false), ("WAL Buffers Full", "buffers full", false),
+    ];
+
+    private static bool IsIoKey(string key) =>
+        Array.Exists(PrefetchKeys, k => k.Key == key) || Array.Exists(IoKeys, k => k.Key == key);
+
+    private static bool IsWalKey(string key) => Array.Exists(WalKeys, k => k.Key == key);
+
+    /// <summary>
+    /// The <c>Prefetch:</c> line, only for a node that issued I/O. psql prints it for every
+    /// scan, but a warm one reads <c>avg=1.00 max=1</c>, which says nothing and would sit
+    /// on every scan of every ANALYZE the app runs on 19.
+    /// </summary>
+    private static string? FormatPrefetch(IReadOnlyList<KeyValuePair<string, string>> details) =>
+        IssuedIo(details) ? Fold("Prefetch", details, PrefetchKeys, skipZero: false) : null;
+
+    /// <summary>The <c>I/O:</c> line, only when the node issued any I/O (psql leaves it out at zero).</summary>
+    private static string? FormatIo(IReadOnlyList<KeyValuePair<string, string>> details) =>
+        IssuedIo(details) ? Fold("I/O", details, IoKeys, skipZero: false) : null;
+
+    private static bool IssuedIo(IReadOnlyList<KeyValuePair<string, string>> details) =>
+        Detail(details, "I/O Count") is { } count && count != "0";
+
+    private static string? FormatWal(IReadOnlyList<KeyValuePair<string, string>> details) =>
+        Fold("WAL", details, WalKeys, skipZero: true);
+
+    private static string? Fold(
+        string title,
+        IReadOnlyList<KeyValuePair<string, string>> details,
+        (string Key, string Label, bool Decimal)[] keys,
+        bool skipZero)
+    {
+        var parts = new List<string>();
+        foreach (var (key, label, isDecimal) in keys)
+        {
+            if (Detail(details, key) is not { } value
+                || !double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var figure)
+                || (skipZero && figure == 0))
+            {
+                continue;
+            }
+
+            parts.Add(isDecimal ? Invariant($"{label}={figure:F2}") : $"{label}={value}");
+        }
+
+        return parts.Count == 0 ? null : $"{title}: {string.Join(" ", parts)}";
     }
 
     private static string? Detail(IReadOnlyList<KeyValuePair<string, string>> details, string key)

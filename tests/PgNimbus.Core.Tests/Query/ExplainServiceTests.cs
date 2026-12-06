@@ -183,6 +183,15 @@ public class ExplainServiceTests
         await Assert.That(run.Result.Capture.Settings).IsNotNull();
     }
 
+    [Test]
+    public async Task Only_a_19_server_is_asked_for_IO()
+    {
+        // An older server refuses the option outright ("unrecognized EXPLAIN option"),
+        // so A_live_run_says_how_it_was_measured passing on 17 and on 19 is the live half.
+        await Assert.That(ExplainService.SupportsIoOption(new Version(18, 1))).IsFalse();
+        await Assert.That(ExplainService.SupportsIoOption(new Version(19, 0))).IsTrue();
+    }
+
     private static async Task<bool> TableExistsAsync(NpgsqlDataSource dataSource)
     {
         await using var connection = await dataSource.OpenConnectionAsync();

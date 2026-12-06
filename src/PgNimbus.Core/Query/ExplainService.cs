@@ -135,6 +135,9 @@ public sealed class ExplainService(WriteGatedDataSource dataSource)
     /// planned; an <c>EXPLAIN</c> of a <c>DO</c> block is a syntax error) could
     /// persist anything.
     /// </remarks>
+    /// <summary>True when the server takes <c>EXPLAIN (ANALYZE, IO)</c>, which PostgreSQL 19 added.</summary>
+    public static bool SupportsIoOption(Version serverVersion) => serverVersion.Major >= 19;
+
     public async Task<ExplainRun> ExplainAsync(string sql, bool analyze, CancellationToken ct)
     {
         var statement = SingleStatement(sql);
@@ -143,13 +146,15 @@ public sealed class ExplainService(WriteGatedDataSource dataSource)
         // (ANALYZE defaults SUMMARY to true already, so it's fine either way there).
         // BUFFERS (I/O counters) is the most-requested EXPLAIN option and is what the
         // disk-spill / lossy-bitmap analysis reads; SETTINGS surfaces the non-default
-        // planner GUCs that shaped the plan. Both are cheap to always ask for.
+        // planner GUCs that shaped the plan. Both are cheap to always ask for. On
+        // PostgreSQL 19+ ANALYZE also asks for IO (each scan's prefetch distance and
+        // I/O requests, counted as the reads happen); an older server refuses the
+        // option, so it is added only once the connection says which server it is.
+        await using var connection = await _dataSource.OpenConnectionAsync(ct);
         var options = analyze
-            ? "ANALYZE, FORMAT JSON, BUFFERS true, TIMING true, SETTINGS"
+            ? "ANALYZE, FORMAT JSON, BUFFERS true, TIMING true, SETTINGS" + (SupportsIoOption(connection.PostgreSqlVersion) ? ", IO" : "")
             : "FORMAT JSON, SUMMARY, SETTINGS";
         var explainSql = $"EXPLAIN ({options}) {statement}";
-
-        await using var connection = await _dataSource.OpenConnectionAsync(ct);
 
         // EXPLAIN ANALYZE *runs* the statement. Wrap it in a transaction we always
         // roll back, so an ANALYZE of an INSERT/UPDATE/DELETE/MERGE (or a
@@ -415,10 +420,10 @@ public sealed class ExplainService(WriteGatedDataSource dataSource)
                 context.SawBufferCounters = true;
             }
 
-            // BUFFERS emits every counter in FORMAT JSON even when zero (unlike FORMAT TEXT,
-            // which hides them). Drop the zero-valued buffer lines so the text view stays clean;
+            // BUFFERS (and WAL) emit every counter in FORMAT JSON even when zero (unlike FORMAT
+            // TEXT, which hides them). Drop the zero-valued buffer and WAL lines so the text view stays clean;
             // ExplainCapture.Buffers keeps the fact that they were measured.
-            if (property.Name.EndsWith("Blocks", StringComparison.Ordinal)
+            if ((property.Name.EndsWith("Blocks", StringComparison.Ordinal) || property.Name.StartsWith("WAL ", StringComparison.Ordinal))
                 && property.Value.ValueKind == JsonValueKind.Number
                 && property.Value.GetDouble() == 0)
             {
