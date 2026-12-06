@@ -145,7 +145,7 @@ public class BackupWindowTests
             await Assert.That(tools.Explanation).Contains("The newest pg_dump on this computer is 15.3, in /usr/lib/postgresql/15/bin.");
             await Assert.That(tools.Explanation).Contains("This server runs PostgreSQL 17.4");
             await Assert.That(tools.Explanation).Contains("There's a pg_dump in /opt/broken, but it doesn't start");
-            await Assert.That(tools.Steps.Select(s => s.Command).OfType<string>()).Contains("sudo apt install postgresql-client-18");
+            await Assert.That(tools.Steps.Select(s => s.Command).OfType<string>()).Contains("sudo apt install postgresql-client-19");
 
             // Every step is on screen, each command with its own Copy button.
             // The guide is its own control (and name scope), so it is found by walking.

@@ -103,11 +103,11 @@ steps for your system. In short:
     **Command Line Tools** checked. Or, from a terminal:
 
     ```
-    winget install -e --id PostgreSQL.PostgreSQL.18 --interactive
+    winget install -e --id PostgreSQL.PostgreSQL.19 --interactive
     ```
 
     and choose **Command Line Tools** when the installer asks. pgNimbus finds
-    `C:\Program Files\PostgreSQL\18\bin` on its own. If pgAdmin 4 is
+    `C:\Program Files\PostgreSQL\19\bin` on its own. If pgAdmin 4 is
     installed, pgNimbus can use the copy that comes with it too.
 
 === "macOS"
@@ -130,12 +130,12 @@ steps for your system. In short:
     ```
     sudo apt install -y postgresql-common
     sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh
-    sudo apt install postgresql-client-18
+    sudo apt install postgresql-client-19
     ```
 
     On Fedora, RHEL and their relatives, set up the
     [PostgreSQL repository](https://www.postgresql.org/download/linux/redhat/)
-    and install `postgresql18`. On Arch, install `postgresql-libs`.
+    and install `postgresql19`. On Arch, install `postgresql-libs`.
 
 Then click **Look Again** in the backup or restore window.
 
