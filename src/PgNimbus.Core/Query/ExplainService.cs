@@ -116,6 +116,9 @@ public sealed class ExplainService(WriteGatedDataSource dataSource)
 {
     private readonly WriteGatedDataSource _dataSource = dataSource;
 
+    /// <summary>True when the server takes <c>EXPLAIN (ANALYZE, IO)</c>, which PostgreSQL 19 added.</summary>
+    public static bool SupportsIoOption(Version serverVersion) => serverVersion.Major >= 19;
+
     /// <summary>
     /// Runs <c>EXPLAIN</c> over exactly one statement. <paramref name="sql"/> may carry
     /// leading comments and a trailing semicolon, but not a second statement: that is
@@ -135,9 +138,6 @@ public sealed class ExplainService(WriteGatedDataSource dataSource)
     /// planned; an <c>EXPLAIN</c> of a <c>DO</c> block is a syntax error) could
     /// persist anything.
     /// </remarks>
-    /// <summary>True when the server takes <c>EXPLAIN (ANALYZE, IO)</c>, which PostgreSQL 19 added.</summary>
-    public static bool SupportsIoOption(Version serverVersion) => serverVersion.Major >= 19;
-
     public async Task<ExplainRun> ExplainAsync(string sql, bool analyze, CancellationToken ct)
     {
         var statement = SingleStatement(sql);
