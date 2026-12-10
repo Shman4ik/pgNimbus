@@ -992,10 +992,10 @@ steps for your system. In short:</p>
 <a href="https://www.enterprisedb.com/downloads/postgres-postgresql-downloads">EDB</a>,
 run it, and on the <strong>Select Components</strong> page leave only
 <strong>Command Line Tools</strong> checked. Or, from a terminal:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>winget install -e --id PostgreSQL.PostgreSQL.18 --interactive
+<div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>winget install -e --id PostgreSQL.PostgreSQL.19 --interactive
 </code></pre></div>
 <p>and choose <strong>Command Line Tools</strong> when the installer asks. pgNimbus finds
-<code>C:\Program Files\PostgreSQL\18\bin</code> on its own. If pgAdmin 4 is
+<code>C:\Program Files\PostgreSQL\19\bin</code> on its own. If pgAdmin 4 is
 installed, pgNimbus can use the copy that comes with it too.</p>
 </div>
 <div class="tabbed-block">
@@ -1011,11 +1011,11 @@ distribution's packages are often older than the server), then install the
 client:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>sudo apt install -y postgresql-common
 <a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh
-<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>sudo apt install postgresql-client-18
+<a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>sudo apt install postgresql-client-19
 </code></pre></div>
 <p>On Fedora, RHEL and their relatives, set up the
 <a href="https://www.postgresql.org/download/linux/redhat/">PostgreSQL repository</a>
-and install <code>postgresql18</code>. On Arch, install <code>postgresql-libs</code>.</p>
+and install <code>postgresql19</code>. On Arch, install <code>postgresql-libs</code>.</p>
 </div>
 </div>
 </div>
