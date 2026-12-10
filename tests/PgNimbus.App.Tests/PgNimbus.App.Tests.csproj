@@ -17,8 +17,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="TUnit" Version="1.87.0" />
-    <PackageReference Include="Avalonia.Headless" Version="12.2.0" />
+    <PackageReference Include="TUnit" Version="1.91.0" />
+    <PackageReference Include="Avalonia.Headless" Version="12.2.1" />
   </ItemGroup>
 
   <ItemGroup>
