@@ -252,7 +252,7 @@ public partial class PseudoLocaleTests
         @"C:\Users\me\Documents\shop.sql",
         "query failed: ERROR:  permission denied for table payroll\ndetail: Query was: LOCK TABLE hr.payroll IN ACCESS SHARE MODE",
         "https://www.enterprisedb.com/downloads/postgres-postgresql-downloads",
-        "winget install -e --id PostgreSQL.PostgreSQL.18 --interactive",
+        "winget install -e --id PostgreSQL.PostgreSQL.19 --interactive",
         // Security
         "PostgreSQL 17.2",
         "app_ro",

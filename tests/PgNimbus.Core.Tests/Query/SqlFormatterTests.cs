@@ -281,4 +281,59 @@ public class SqlFormatterTests
 
         await Assert.That(SqlFormatter.Format(once)).IsEqualTo(once);
     }
+
+    [Test]
+    public async Task The_action_of_on_conflict_stays_on_its_line()
+    {
+        // DO UPDATE used to break before UPDATE as if it began an UPDATE statement,
+        // and PostgreSQL 19's DO SELECT FOR UPDATE broke twice.
+        await AssertFormats(
+            "INSERT INTO t (id, v) VALUES (1, 'a') ON CONFLICT (id) DO UPDATE SET v = excluded.v RETURNING *",
+            """
+            INSERT INTO t (id, v)
+            VALUES (1, 'a') ON CONFLICT (id) DO UPDATE
+               SET v = excluded.v
+            RETURNING *
+            """);
+        await AssertFormats(
+            "INSERT INTO t (id, v) VALUES (1, 'a') ON CONFLICT (id) DO SELECT FOR UPDATE WHERE t.v <> '' RETURNING *",
+            """
+            INSERT INTO t (id, v)
+            VALUES (1, 'a') ON CONFLICT (id) DO SELECT FOR UPDATE
+             WHERE t.v <> ''
+            RETURNING *
+            """);
+    }
+
+    [Test]
+    public async Task A_row_lock_is_not_a_new_clause()
+    {
+        await AssertFormats(
+            "SELECT * FROM t WHERE a = 1 FOR NO KEY UPDATE SKIP LOCKED",
+            """
+            SELECT *
+              FROM t
+             WHERE a = 1 FOR NO KEY UPDATE SKIP LOCKED
+            """);
+    }
+
+    [Test]
+    [Arguments("REPACK (CONCURRENTLY) public.orders USING INDEX")]
+    [Arguments("CHECKPOINT (MODE SPREAD, FLUSH_UNLOGGED)")]
+    [Arguments("ALTER TABLE t ALTER CONSTRAINT v_check NOT ENFORCED")]
+    public async Task PostgreSQL_19_utility_statements_are_left_on_one_line(string sql)
+    {
+        await AssertFormats(sql, sql);
+    }
+
+    [Test]
+    public async Task IGNORE_NULLS_stays_inside_the_select_item()
+    {
+        await AssertFormats(
+            "SELECT lag(v) IGNORE NULLS OVER (ORDER BY id) AS prev FROM t",
+            """
+            SELECT lag(v) IGNORE NULLS OVER (ORDER BY id) AS prev
+              FROM t
+            """);
+    }
 }

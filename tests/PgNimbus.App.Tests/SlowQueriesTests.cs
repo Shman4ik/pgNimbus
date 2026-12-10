@@ -43,6 +43,22 @@ public class SlowQueriesTests
     }
 
     [Test]
+    public async Task The_calls_cell_splits_generic_and_custom_plans_only_where_the_server_counts_them()
+    {
+        var stat = new StatementStat(10, "app", 7, true, "SELECT $1", 1300, 50, 1300, 0, 0, null);
+
+        // Before PostgreSQL 19 the counts are null; on 19 a statement sent as text
+        // never touches the plan cache. Neither gets a tooltip.
+        await Assert.That(new SlowQueryRow(1, StatementActivity.Cumulative(stat), 1).CallsTip).IsNull();
+        var unprepared = stat with { GenericPlanCalls = 0, CustomPlanCalls = 0 };
+        await Assert.That(new SlowQueryRow(1, StatementActivity.Cumulative(unprepared), 1).CallsTip).IsNull();
+
+        var prepared = stat with { GenericPlanCalls = 1200, CustomPlanCalls = 100 };
+        await Assert.That(new SlowQueryRow(1, StatementActivity.Cumulative(prepared), 1).CallsTip)
+            .IsEqualTo("1,200 with a generic plan, 100 with a custom plan");
+    }
+
+    [Test]
     public async Task The_interval_since_the_window_opened_starts_empty()
     {
         await Ui.Run(async () =>

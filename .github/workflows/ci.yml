@@ -116,7 +116,7 @@ jobs:
         run: |
           sudo apt-get install -y postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y postgresql-client-18
+          sudo apt-get install -y postgresql-client-19
 
       # TUnit on Microsoft.Testing.Platform — "dotnet test --project" works
       # via the test.runner opt-in in the repo-root global.json.
@@ -126,7 +126,7 @@ jobs:
       - name: Test (core)
         env:
           PGNIMBUS_TEST_CONN: "Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=postgres"
-          PGNIMBUS_TEST_PG_TOOLS: /usr/lib/postgresql/18/bin
+          PGNIMBUS_TEST_PG_TOOLS: /usr/lib/postgresql/19/bin
         run: dotnet test --project tests/PgNimbus.Core.Tests -c Release --no-build
 
       # The UI half: real windows on Avalonia's headless platform, driven with

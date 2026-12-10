@@ -5255,6 +5255,10 @@
     <value>在统计区间内重新开始计数（被重置或被淘汰），因此这里只涵盖其中一部分</value>
     <comment>Slow Queries window: tooltip of the ↺ mark in front of a statement.</comment>
   </data>
+  <data name="Monitoring_SlowPlanCallsTip" xml:space="preserve">
+    <value>{generic} 次使用通用计划，{custom} 次使用定制计划</value>
+    <comment>Slow Queries window: tooltip of a Calls cell on PostgreSQL 19+, how many of the calls ran a cached generic plan and how many were planned for their own parameter values. {generic} and {custom} are counts, such as 1,200.</comment>
+  </data>
   <data name="Monitoring_SlowNotInstalledTitle" xml:space="preserve">
     <value>此数据库中未安装 pg_stat_statements</value>
     <comment>Slow Queries window: heading of the card shown when the extension is missing. pg_stat_statements is a PostgreSQL extension name.</comment>

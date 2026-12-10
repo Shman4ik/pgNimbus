@@ -335,7 +335,9 @@ Three rules about it:
    catalog, not guessed from the server version**: it belongs to the *extension*
    version, which pg_upgrade leaves behind until `ALTER EXTENSION … UPDATE`
    (`total_exec_time` replaced `total_time` in 1.8; `toplevel` and
-   `pg_stat_statements_info` came in 1.9, per-entry `stats_since` in 1.11), so
+   `pg_stat_statements_info` came in 1.9, per-entry `stats_since` in 1.11,
+   `generic_plan_calls`/`custom_plan_calls` in 1.13 with PostgreSQL 19, shown as
+   the Calls cell's tooltip only where a statement went through the plan cache), so
    `ReadAsync` asks `pg_attribute` which columns exist and finds the extension's
    schema through `pg_extension`. (b) **Three "unavailable" states are told
    apart**: not created in this database (`NotInstalled`), created but not in
@@ -364,9 +366,12 @@ Three rules about it:
    own reads are left out** (2026-09, 0.14.0 release pass: the top rows were
    pgNimbus's completion-catalog reads). Every statement the app sends on its
    own behalf, from `SchemaService`, `DdlService`, the permission and monitoring
-   services, starts with `InternalSql.Marker` (`/* pgNimbus */`, via
-   `InternalSql.Tag`); pg_stat_statements keeps that leading comment, and
-   `ReadAsync` counts those rows as `OwnStatements` instead of listing them. What
+   services, carries `InternalSql.Marker` (`/* pgNimbus */`, via
+   `InternalSql.Tag`) **after its first word** (`SELECT /* pgNimbus */ …`), and
+   `ReadAsync` counts those rows as `OwnStatements` instead of listing them. It
+   used to lead the statement, and PostgreSQL 19's pg_stat_statements stores the
+   text from the first token, so the leading comment was gone and the app's reads
+   were back in the list (found in the 1.5.0 PG19 pass); `IsTagged` reads both forms. What
    the user wrote or asked for (their queries, browse pages, EXPLAIN, imports,
    schema and security actions, cancel/terminate) stays unmarked. Typed-value
    prompting is #138's job. The live tests split by server kind: CI's plain
@@ -590,7 +595,12 @@ Three rules about it:
 6. **Query plans are parsed, analyzed, and heat-mapped — not dumped raw.**
    `ExplainService` runs `EXPLAIN (FORMAT JSON …)` and parses it into an
    `ExplainNode` tree; the ANALYZE path always asks for `BUFFERS` and
-   `SETTINGS` (buffers are the most-requested EXPLAIN option and what the
+   `SETTINGS`, and `IO` on PostgreSQL 19+ only (`ExplainService.SupportsIoOption`;
+   an older server refuses the option; the formatter folds its figures onto psql's
+   `Prefetch:`/`I/O:` lines, only for a node that issued I/O, and the text parser
+   splits them back, a worker's deeper-indented lines kept as `Worker N …`;
+   fixtures are real 19.0 captures in `tests/PgNimbus.Core.Tests/QueryLab/RealPlans19.cs`)
+   (buffers are the most-requested EXPLAIN option and what the
    spill/lossy analysis reads — zero-valued buffer lines are dropped so the
    text view stays clean, and `ExplainTextFormatter` folds the per-pool block
    counters onto one `Buffers:` line — plus an `I/O Timings:` line — to match
@@ -958,7 +968,7 @@ Three rules about it:
      Command Line Tools, or `winget … --interactive`; `brew install libpq` or
      Postgres.app; PGDG's apt script and `postgresql-client-N`, PGDG dnf, Arch's
      `postgresql-libs`), each command one Copy away. It installs
-     `max(server, NewestKnownMajor)`; raise `NewestKnownMajor` with each release.
+     `max(server, NewestKnownMajor)` (19 since 1.5.0); raise `NewestKnownMajor` with each release.
    - **The child connects where the window is, and nowhere else**
      (`PgToolConnection`, `PgToolProcess.PrepareEnvironment`): a libpq connection
      string spelling out every setting, the password as `PGPASSWORD` in the
@@ -1022,7 +1032,7 @@ Three rules about it:
    `RestoreServiceLiveTests` (a real pg_dump and pg_restore against databases of
    their own, gated on `PGNIMBUS_TEST_CONN`; the round trip compares rows, and a
    stop while pg_restore waits on a lock leaves the database as it was; CI
-   installs PGDG's client 18 and sets `PGNIMBUS_TEST_PG_TOOLS`, which makes the
+   installs PGDG's client 19 and sets `PGNIMBUS_TEST_PG_TOOLS`, which makes the
    tools required rather than skipped), `BackupWindowTests`, `RestoreWindowTests`,
    scenarios `backup-window*`, `restore-window*` and `preferences-window-data`;
    the user guide is `docs/guide/backup.md`.

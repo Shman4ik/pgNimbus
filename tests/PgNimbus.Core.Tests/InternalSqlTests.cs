@@ -8,10 +8,29 @@ namespace PgNimbus.Core.Tests;
 public class InternalSqlTests
 {
     [Test]
-    public async Task Tag_prefixes_the_marker()
+    public async Task Tag_puts_the_marker_after_the_first_word()
     {
-        var tagged = InternalSql.Tag("SELECT 1");
-        await Assert.That(tagged).IsEqualTo("/* pgNimbus */ SELECT 1");
+        // PostgreSQL 19's pg_stat_statements drops a leading comment from the
+        // text it stores, and keeps one after the first word (measured on 19.0).
+        await Assert.That(InternalSql.Tag("SELECT 1")).IsEqualTo("SELECT /* pgNimbus */ 1");
+        await Assert.That(InternalSql.Tag("\n  WITH x AS (SELECT 1)\nSELECT * FROM x"))
+            .IsEqualTo("\n  WITH /* pgNimbus */ x AS (SELECT 1)\nSELECT * FROM x");
+        await Assert.That(InternalSql.Tag("VALUES(1)")).IsEqualTo("VALUES /* pgNimbus */ (1)");
+    }
+
+    [Test]
+    public async Task Tag_prefixes_text_that_does_not_start_with_a_word()
+    {
+        await Assert.That(InternalSql.Tag("(SELECT 1)")).IsEqualTo("/* pgNimbus */ (SELECT 1)");
+        await Assert.That(InternalSql.Tag("pg_catalog.foo()")).IsEqualTo("/* pgNimbus */ pg_catalog.foo()");
+    }
+
+    [Test]
+    public async Task IsTagged_reads_both_the_current_and_the_old_form()
+    {
+        await Assert.That(InternalSql.IsTagged("SELECT /* pgNimbus */ nspname FROM pg_namespace LIMIT $1")).IsTrue();
+        await Assert.That(InternalSql.IsTagged("/* pgNimbus */ SELECT 1")).IsTrue();
+        await Assert.That(InternalSql.IsTagged("SELECT x, '/* pgNimbus */' FROM t")).IsFalse();
     }
 
     [Test]

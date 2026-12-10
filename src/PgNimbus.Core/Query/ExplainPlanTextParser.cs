@@ -154,6 +154,13 @@ public static class ExplainPlanTextParser
         // "Subplan Name" and "Parent Relationship" instead.
         string? pendingSubplan = null;
 
+        // "Worker 0:  Prefetch: …" with its "I/O: …" on the next, deeper line (19's IO
+        // option), or VERBOSE's "Worker 0:  actual time=…" with its own Buffers line under
+        // it: the deeper lines describe that worker, not the node, whose figures already
+        // include it. They are kept under the worker's name ("Worker 0 I/O").
+        string? worker = null;
+        var workerIndent = 0;
+
         foreach (var rawLine in lines)
         {
             if (rawLine.Trim().Length == 0)
@@ -236,6 +243,7 @@ public static class ExplainPlanTextParser
             if (isChild)
             {
                 inTrailer = false;
+                worker = null;
                 var node = ParseHeader(trimmedStart[2..].TrimStart())
                     ?? throw new FormatException(Strings.Plan_TextBadNode(trimmedStart));
                 if (pendingSubplan is not null)
@@ -286,6 +294,14 @@ public static class ExplainPlanTextParser
                 var key = trimmedStart[..colon];
                 var value = trimmedStart[(colon + 2)..].Trim();
                 var node = stack[^1].Node;
+                if (worker is not null && indent > workerIndent)
+                {
+                    node.Details.Add(new KeyValuePair<string, string>($"{worker} {key}", value));
+                    continue;
+                }
+
+                worker = IsWorkerKey(key) ? key : null;
+                workerIndent = indent;
                 sawBuffers |= key == "Buffers";
                 node.Details.AddRange(Expand(node.NodeType, key, value));
             }
@@ -313,6 +329,11 @@ public static class ExplainPlanTextParser
         };
     }
 
+    /// <summary>"Worker 0", "Worker 12".</summary>
+    private static bool IsWorkerKey(string key) =>
+        key.StartsWith("Worker ", StringComparison.Ordinal) && key.Length > "Worker ".Length
+        && key.AsSpan("Worker ".Length).IndexOfAnyExceptInRange('0', '9') < 0;
+
     private static bool IsSubplanHeader(string line) =>
         line.StartsWith("InitPlan", StringComparison.Ordinal)
         || line.StartsWith("SubPlan", StringComparison.Ordinal)
@@ -338,6 +359,24 @@ public static class ExplainPlanTextParser
                 return SplitSegments($"{key}: {value}", nodeType);
             case "Sort Method":
                 return SplitSortMethod(value);
+            case "Prefetch":
+                // PostgreSQL 19's EXPLAIN (IO): "avg=50.60 max=64 capacity=94".
+                return SplitNamed(value, ("avg", "Average Prefetch Distance"), ("max", "Max Prefetch Distance"),
+                    ("capacity", "Prefetch Capacity"));
+            case "I/O":
+                // "count=718 waits=12 size=4.10 in-progress=13.01".
+                return SplitNamed(value, ("count", "I/O Count"), ("waits", "I/O Waits"), ("size", "Average I/O Size"),
+                    ("in-progress", "Average I/Os In Progress"));
+            case "WAL":
+                // psql prints the non-zero ones: "records=2 fpi=1 bytes=8340 fpi bytes=8192 buffers full=0".
+                return SplitNamed(value, ("records", "WAL Records"), ("fpi", "WAL FPI"), ("bytes", "WAL Bytes"),
+                    ("fpi bytes", "WAL FPI Bytes"), ("buffers full", "WAL Buffers Full"));
+            case "Estimates" when nodeType == "Memoize":
+                // PostgreSQL 19: "capacity=2323 distinct keys=2323 lookups=2635 hit percent=11.84%".
+                return SplitNamed(value, ("capacity", "Estimated Capacity"), ("distinct keys", "Estimated Distinct Lookup Keys"),
+                    ("lookups", "Estimated Lookups"), ("hit percent", "Estimated Hit Percent"));
+            case "Hits" when nodeType == "Memoize":
+                return SplitMemoizeCache($"{key}: {value}");
             default:
                 return [new KeyValuePair<string, string>(key, value)];
         }
@@ -369,6 +408,73 @@ public static class ExplainPlanTextParser
         }
 
         return counters;
+    }
+
+    /// <summary>
+    /// <c>name=figure</c> pairs whose names may hold a space (<c>distinct keys=2323</c>),
+    /// to the named keys; a figure keeps its printed text, less a trailing <c>%</c>.
+    /// </summary>
+    private static List<KeyValuePair<string, string>> SplitNamed(string value, params (string Word, string Key)[] names)
+    {
+        var figures = new List<KeyValuePair<string, string>>();
+        string? words = null;
+        foreach (var word in value.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var equals = word.IndexOf('=');
+            if (equals < 0)
+            {
+                words = words is null ? word : words + " " + word;
+                continue;
+            }
+
+            var name = words is null ? word[..equals] : words + " " + word[..equals];
+            words = null;
+            var figure = word[(equals + 1)..].TrimEnd('%');
+            if (Figure(figure) is null)
+            {
+                continue;
+            }
+
+            foreach (var (candidate, key) in names)
+            {
+                if (name == candidate)
+                {
+                    figures.Add(new KeyValuePair<string, string>(key, figure));
+                }
+            }
+        }
+
+        return figures;
+    }
+
+    /// <summary>A Memoize line: <c>Hits: 2467  Misses: 200  Evictions: 0  Overflows: 0  Memory Usage: 22kB</c>.</summary>
+    private static List<KeyValuePair<string, string>> SplitMemoizeCache(string line)
+    {
+        var details = new List<KeyValuePair<string, string>>();
+        foreach (var segment in line.Split("  ", StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            var colon = segment.IndexOf(": ", StringComparison.Ordinal);
+            if (colon <= 0 || Counter(segment[(colon + 2)..].Replace("kB", "", StringComparison.Ordinal)) is not { } figure)
+            {
+                continue;
+            }
+
+            var key = segment[..colon] switch
+            {
+                "Hits" => "Cache Hits",
+                "Misses" => "Cache Misses",
+                "Evictions" => "Cache Evictions",
+                "Overflows" => "Cache Overflows",
+                "Memory Usage" => "Peak Memory Usage",
+                _ => null,
+            };
+            if (key is not null)
+            {
+                details.Add(new KeyValuePair<string, string>(key, figure));
+            }
+        }
+
+        return details;
     }
 
     /// <summary><c>exact=10 lossy=5</c> to the named keys.</summary>

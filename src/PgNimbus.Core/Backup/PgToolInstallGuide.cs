@@ -34,7 +34,7 @@ public static class PgToolInstallGuide
     /// unless the server is newer still: a newer pg_dump backs up every older
     /// server, so installing the newest one never has to be done twice.
     /// </summary>
-    public const int NewestKnownMajor = 18;
+    public const int NewestKnownMajor = 19;
 
     /// <summary>The major release the steps install for a server of <paramref name="server"/>'s version.</summary>
     public static int MajorToInstall(PgVersion? server) =>

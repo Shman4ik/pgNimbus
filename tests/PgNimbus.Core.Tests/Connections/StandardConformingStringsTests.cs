@@ -90,6 +90,38 @@ public class StandardConformingStringsTests
             await insert.ExecuteNonQueryAsync();
         }
 
+        int serverMajor;
+        await using (var connection = await admin.OpenConnectionAsync())
+        {
+            serverMajor = connection.PostgreSqlVersion.Major;
+        }
+
+        if (serverMajor >= 19)
+        {
+            // PostgreSQL 19 keeps the setting on for good and refuses to turn it
+            // off (0A000), so the hazard is gone server-side; the profile's
+            // literal still matches only its own row.
+            try
+            {
+                var refused = await Assert.That(() => ExecuteAsync(admin, $"ALTER DATABASE {SqlIdentifier.Quote(database)} SET standard_conforming_strings = off"))
+                    .Throws<PostgresException>();
+                await Assert.That(refused!.SqlState).IsEqualTo("0A000");
+
+                var (profile19, password19) = ProfileFor(ConnectionString!);
+                await using var throughProfile19 = NpgsqlDataSource.Create(profile19.BuildConnectionString(password19));
+                await Assert.That(await ShowAsync(throughProfile19)).IsEqualTo("on");
+                var predicate19 = RowFilterSql.ToPredicate(
+                    new RowFilter("note", FilterOperator.Equals, Hostile), ColumnValueEditor.Text, "text");
+                await Assert.That(await MatchingIdsAsync(throughProfile19, predicate19)).IsEquivalentTo(new[] { 1 });
+            }
+            finally
+            {
+                await ExecuteAsync(admin, $"DROP TABLE IF EXISTS {Table}");
+            }
+
+            return;
+        }
+
         await ExecuteAsync(admin, $"ALTER DATABASE {SqlIdentifier.Quote(database)} SET standard_conforming_strings = off");
         try
         {

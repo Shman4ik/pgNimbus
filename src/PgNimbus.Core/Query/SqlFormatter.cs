@@ -201,8 +201,18 @@ public static class SqlFormatter
 
                 case Kind.Word when atClause && MajorBreak.Contains(lower!):
                     // "DELETE FROM" / "INSERT INTO … SELECT": keep FROM glued to the
-                    // verb it follows rather than starting a new line.
-                    if (lower == "from" && prevKeyword == "delete")
+                    // verb it follows rather than starting a new line. Likewise the
+                    // action of "ON CONFLICT … DO UPDATE" / "DO SELECT" (PostgreSQL 19)
+                    // and a lock's "FOR [NO KEY] UPDATE", which are not new clauses.
+                    if (lower is "update" or "select" && prevKind == Kind.Word
+                        && (prevText.Equals("do", StringComparison.OrdinalIgnoreCase)
+                            || prevText.Equals("for", StringComparison.OrdinalIgnoreCase)
+                            || prevText.Equals("key", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        Emit(Upper(t.Text, lower), Kind.Word, spaceBefore: true);
+                        bodyActive = false;
+                    }
+                    else if (lower == "from" && prevKeyword == "delete")
                     {
                         Emit(Upper(t.Text, lower), Kind.Word, spaceBefore: true);
                         bodyActive = false;

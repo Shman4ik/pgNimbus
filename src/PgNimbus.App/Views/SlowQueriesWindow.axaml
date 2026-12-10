@@ -90,7 +90,16 @@
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
                     <DataGridTextColumn Header="{l:Tr Monitoring_ColRole}" Binding="{Binding Role}" Width="100" />
-                    <DataGridTextColumn Header="{l:Tr Monitoring_ColCalls}" Binding="{Binding Calls}" Width="110" />
+                    <!-- A template column only for the tooltip: on PostgreSQL 19 it splits the
+                         calls into generic and custom plans (null, so no tooltip, elsewhere). -->
+                    <DataGridTemplateColumn Header="{l:Tr Monitoring_ColCalls}" Width="110">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:SlowQueryRow">
+                                <TextBlock Text="{Binding Calls}" Margin="12,0,12,0" VerticalAlignment="Center"
+                                           ToolTip.Tip="{Binding CallsTip}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
                     <DataGridTextColumn Header="{l:Tr Monitoring_ColTotal}" Binding="{Binding Total}" Width="95" />
                     <DataGridTextColumn Header="{l:Tr Monitoring_ColMean}" Binding="{Binding Mean}" Width="95" />
                     <DataGridTextColumn Header="{l:Tr Monitoring_ColShare}" Binding="{Binding Share}" Width="85" />

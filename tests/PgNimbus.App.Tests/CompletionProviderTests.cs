@@ -246,6 +246,7 @@ public class CompletionProviderTests
         "UPDATE public.orders SET total = 0 WHERE id = 1",
         "DELETE FROM public.orders WHERE user_id = 2",
         "SELECT user_id FROM public.orders GROUP BY user_id",
+        "INSERT INTO public.orders (id) VALUES (1) ON CONFLICT (id) DO SELECT RETURNING *", // PostgreSQL 19
     ];
 
     private static readonly HashSet<string> UserTyped = new(StringComparer.OrdinalIgnoreCase) { "u", "o", "a", "x" };
@@ -651,7 +652,8 @@ public class CompletionProviderTests
     [Arguments("INSERT INTO public.customers |", "VALUES|SELECT|DEFAULT VALUES")]
     [Arguments("INSERT INTO public.customers (first_name, email) |", "VALUES|SELECT")]
     [Arguments("INSERT INTO public.customers (id) VALUES (1) ON CONFLICT |", "DO NOTHING|DO UPDATE SET|ON CONSTRAINT")]
-    [Arguments("INSERT INTO public.customers (id) VALUES (1) ON CONFLICT (id) DO |", "NOTHING|UPDATE SET")]
+    [Arguments("INSERT INTO public.customers (id) VALUES (1) ON CONFLICT (id) DO |", "NOTHING|UPDATE SET|SELECT")]
+    [Arguments("INSERT INTO public.customers (id) VALUES (1) ON CONFLICT (id) DO SELECT |", "RETURNING|FOR UPDATE")]
     public async Task C01_after_a_finished_expression_the_keywords_that_continue_it(string marked, string needed)
     {
         var items = At(Stand(), marked);
