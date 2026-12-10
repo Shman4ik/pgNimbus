@@ -1032,7 +1032,7 @@ Three rules about it:
    `RestoreServiceLiveTests` (a real pg_dump and pg_restore against databases of
    their own, gated on `PGNIMBUS_TEST_CONN`; the round trip compares rows, and a
    stop while pg_restore waits on a lock leaves the database as it was; CI
-   installs PGDG's client 18 and sets `PGNIMBUS_TEST_PG_TOOLS`, which makes the
+   installs PGDG's client 19 and sets `PGNIMBUS_TEST_PG_TOOLS`, which makes the
    tools required rather than skipped), `BackupWindowTests`, `RestoreWindowTests`,
    scenarios `backup-window*`, `restore-window*` and `preferences-window-data`;
    the user guide is `docs/guide/backup.md`.
