@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text.RegularExpressions;
 using PgNimbus.Core.Localization;
 
@@ -35,6 +36,43 @@ public partial class TranslationFileTests
         var embedded = Localizer.Available.Select(l => l.Tag).Where(t => t != Localizer.English).Order().ToList();
         var files = Translations().Select(f => f!["Strings.".Length..^".resx".Length]).Order().ToList();
         await Assert.That(embedded).IsEquivalentTo(files);
+    }
+
+    /// <summary>
+    /// The build embeds each source as a gzipped copy (comments dropped) under a plain
+    /// name, never the raw file; what loads is exactly what the source says.
+    /// </summary>
+    [Test]
+    [NotInParallel]
+    public async Task Every_translation_is_embedded_compressed_and_loads_as_the_source_says()
+    {
+        var assembly = typeof(Localizer).Assembly;
+        var names = assembly.GetManifestResourceNames().Where(n => n.StartsWith("PgNimbus.Strings.", StringComparison.Ordinal)).Order().ToList();
+        var expected = Translations().Select(f => "PgNimbus." + f + ".gz").Order().ToList();
+        await Assert.That(names).IsEquivalentTo(expected);
+
+        foreach (var file in Translations())
+        {
+            using var packed = assembly.GetManifestResourceStream("PgNimbus." + file + ".gz")!;
+            using var gzip = new GZipStream(packed, CompressionMode.Decompress);
+            var embedded = Localizer.Read(gzip);
+            var source = ReadFile(file!);
+            await Assert.That(embedded.OrderBy(p => p.Key, StringComparer.Ordinal).ToList())
+                .IsEquivalentTo(source.OrderBy(p => p.Key, StringComparer.Ordinal).ToList());
+            await Assert.That(packed.Length).IsLessThan(new FileInfo(Path.Combine(LocalizationDirectory(), file!)).Length / 4);
+
+            var tag = file!["Strings.".Length..^".resx".Length];
+            Localizer.Load(tag);
+            try
+            {
+                var wrong = source.Where(p => Localizer.Get(p.Key, "\u0001") != p.Value).Select(p => p.Key).ToList();
+                await Assert.That(wrong).IsEmpty();
+            }
+            finally
+            {
+                Localizer.Load(Localizer.English);
+            }
+        }
     }
 
     /// <summary>One test over every file, so it still runs (and passes) with none.</summary>
