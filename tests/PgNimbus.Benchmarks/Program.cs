@@ -144,9 +144,11 @@ double connectMs;
 {
     var stopwatch = Stopwatch.StartNew();
     await using var coldDataSource = NpgsqlDataSource.Create(connectionString);
-    await using (await coldDataSource.OpenConnectionAsync())
+    await using (var connection = await coldDataSource.OpenConnectionAsync())
     {
         connectMs = stopwatch.Elapsed.TotalMilliseconds;
+        // For the run's environment record, not a metric.
+        Console.WriteLine($"PGNIMBUS_BENCH_SERVER {connection.ServerVersion}");
     }
 }
 

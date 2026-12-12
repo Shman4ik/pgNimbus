@@ -30,7 +30,7 @@ real tag-triggered releases also append to the gh-pages history via
 `https://shman4ik.github.io/pgNimbus/dev/bench/`) — controlled by the
 `record_history` input, which `release.yml` sets from
 `startsWith(github.ref, 'refs/tags/v')` so `workflow_dispatch` test runs of
-the release pipeline don't pollute the trend history. Three moving parts:
+the release pipeline don't pollute the trend history. Four moving parts:
 
 1. **Startup probe** — `PGNIMBUS_STARTUP_PROBE=1` makes the app print
    `PGNIMBUS_STARTUP_PROBE window_ms=… rss_bytes=…` after its first window
@@ -72,7 +72,12 @@ the release pipeline don't pollute the trend history. Three moving parts:
    then medians), runs the query benchmarks, and writes
    `bench-results/benchmarks.json` (github-action-benchmark
    `customSmallerIsBetter` format — keep every metric smaller-is-better, so
-   throughput is reported as stream *time*) plus `summary.md`.
+   throughput is reported as stream *time*), `environment.json` (CPU, cores,
+   RAM, OS, kernel, SDK and server versions, the two commits) and `summary.md`.
+   `PgNimbus.Benchmarks` and `UiBench` run as `PGNIMBUS_BENCH_ROUNDS` (3, 5 in CI)
+   processes each, and a metric is the median over them; that is also what gives
+   `connect_ms` more than one sample, since it is the first connection of a
+   cold process and mostly JIT time.
    `PGNIMBUS_BENCH_SKIP_AOT=1` skips the slow AOT publish for local runs. Also
    tracks size: the AOT exe alone (`binary_size_mb`) and the shipped publish
    files (`publish_size_mb` — the publish output minus `*.pdb`/`*.dbg` debug
@@ -82,11 +87,44 @@ the release pipeline don't pollute the trend history. Three moving parts:
    local runs never count stale leftovers) — the latter is the more honest
    "app size" number since side-car native libs bundled alongside the exe
    (`libSkiaSharp`, `libHarfBuzzSharp`) dwarf it.
+4. **The comparison with the previous release** (2026-12), measured on the same
+   runner in the same job, because the absolute numbers say more about the
+   runner than about the code: two v1.5.0 runs an hour apart gave 197 and 239 ms
+   for AOT startup and 27 and 60 ms for the staged commit, and 15 of 27 metrics
+   passed the action's 150% alert against v1.4.1, which had drawn a fast machine.
+   [`scripts/benchmarks/fetch-baseline.sh`](scripts/benchmarks/fetch-baseline.sh)
+   picks the highest `vX.Y.Z` tag that is an ancestor of HEAD and not the tag
+   being released (a `-rc` suffix is skipped; GitHub's own prerelease flag is
+   not asked, since `release.yml` sets it on every release), downloads that
+   release's `pgNimbus-<ver>-linux-x64.tar.gz` and checks it against its
+   `SHA256SUMS.txt`. The script checks the tag out in a temporary worktree,
+   builds its JIT app and its own benchmark programs there
+   (`PGNIMBUS_BENCH_BASELINE_REF`, `PGNIMBUS_BENCH_BASELINE_PUBLISH_DIR`), and
+   takes the samples in turns: current, baseline, current, baseline, launch by
+   launch and process by process. Only metrics both tags report are compared.
+   It writes `comparison.json` (each metric as a percentage of the baseline, 100
+   = unchanged), recorded on gh-pages as a second suite, and a table in the job
+   summary with each side's min–max. A change is marked only when the two
+   ranges don't overlap **and** it is over 20% for a time, 5% for memory or 2%
+   for a size or a count. Those come from comparing one version with itself: 3
+   rounds still gave about 0.8 false marks per run, 5 rounds next to none, which
+   is why the workflow sets `PGNIMBUS_BENCH_ROUNDS` to 5. The price is that a
+   small slowdown (under ~1.5x on a noisy metric) often stays unmarked, so read
+   the Change column too. A marked regression is a `::warning::`, never a failed
+   job. Any problem with the baseline (no tag, no download, a tag that no longer
+   builds or runs) drops the comparison, and the summary says why; the absolute
+   numbers still
+   come out. The baseline restores with `NuGetAudit=false`, or an advisory
+   published after that release would break every later comparison. Started by
+   hand, `benchmark.yml` publishes its own AOT build on `ubuntu-latest` while the
+   baseline was linked on Ubuntu 22.04, so there the AOT rows also compare two
+   toolchains; from `release.yml` both come from 22.04.
 
-Numbers are machine-relative (this sandbox: ~160 ms AOT / ~2 s JIT to first
-frame; CI runners differ) — the point is the trend per commit, not the
-absolute value. If a change renames a metric in `benchmarks.json`, its
-gh-pages history starts over under the new name.
+Absolute numbers are machine-relative (this sandbox: ~160 ms AOT / ~2 s JIT to
+first frame; CI runners differ): read them as a long trend, and read the
+comparison to learn what a release changed. If a change renames a metric in
+`benchmarks.json`, its gh-pages history starts over under the new name, and it
+drops out of the next comparison.
 
 **User-facing copy quotes the CI number, never a local one** (2026-09). The
 README, the docs home page and the landing page say "about 0.2 s", which is what

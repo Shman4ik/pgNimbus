@@ -221,8 +221,10 @@ pass. 1.0.0 found five defects here that no Windows step could have.
       Once the update is installed from the Store, the ☰ menu's last item, Rate pgNimbus
       in the Microsoft Store, opens the Store's review dialog. Only a packaged build shows
       it, so no other check can see it.
-- [ ] Check the benchmark chart for a regression in startup or streaming; the
-      public copy says "about 0.2 s", so it has to stay true.
+- [ ] Read the benchmark job's summary: the table compares this release with the
+      previous one on the same runner, and a regression it trusts is also a warning
+      on the run. The absolute chart moves with the runner a release got, but the
+      public copy says "about 0.2 s" for startup, so that has to stay true.
 - [ ] Landing page and docs, if an install channel or a headline feature changed.
 
 ## 6. After
