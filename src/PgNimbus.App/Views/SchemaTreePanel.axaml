@@ -3,6 +3,7 @@
              xmlns:vm="using:PgNimbus.App.ViewModels"
              xmlns:conv="using:Avalonia.Data.Converters"
              xmlns:conv2="using:PgNimbus.App.Converters"
+             xmlns:views="using:PgNimbus.App.Views"
              xmlns:cmd="using:PgNimbus.App"
              xmlns:l="using:PgNimbus.App.Localization"
              x:Class="PgNimbus.App.Views.SchemaTreePanel"
@@ -31,6 +32,36 @@
         </Style>
     </UserControl.Styles>
 
+    <UserControl.Resources>
+        <!-- The menu of a table row, built for a row when it is first opened (RowMenu):
+             tables are the one kind a schema can hold thousands of. -->
+        <DataTemplate x:Key="TableMenu" DataType="vm:TableNode">
+            <!-- The default action first (the same browse a double-click
+                 runs, UI design rule 2), then Copy Name like the schema
+                 and role menus. Alter Table… is for relations ALTER TABLE
+                 can change, and Back Up Table… for relations that hold rows
+                 of their own, so views and materialized views leave both out. -->
+            <ContextMenu>
+                <MenuItem Header="{l:Tr Sidebar_BrowseRows}" Tag="{Binding}" Click="OnBrowseTableClick" />
+                <MenuItem Header="{l:Tr Sidebar_CopyName}" Tag="{Binding}" Click="OnCopyTableNameClick" />
+                <Separator />
+                <MenuItem Header="{l:Tr Sidebar_SourceDdl}" Tag="{Binding}" Click="OnShowSourceClick" />
+                <MenuItem Header="{l:Tr Sidebar_AlterTable}" Tag="{Binding}" Click="OnAlterTableClick" IsVisible="{Binding CanAlter}" />
+                <MenuItem Header="{l:Tr Sidebar_BackUpTable}" Tag="{Binding}" Click="OnBackUpTableClick" IsVisible="{Binding CanBackUp}" />
+                <!-- One submenu for the rest (the owner's call): each item only
+                     where PostgreSQL accepts its statement. Views keep Rename and
+                     Drop; materialized views also Analyze and Vacuum; Truncate is
+                     for tables. Truncate and Drop confirm, Rename asks for a name. -->
+                <MenuItem Header="{l:Tr Sidebar_Maintenance}">
+                    <MenuItem Header="{l:Tr Sidebar_Analyze}" Tag="{Binding}" Click="OnAnalyzeTableClick" IsVisible="{Binding CanAnalyze}" />
+                    <MenuItem Header="{l:Tr Sidebar_Vacuum}" Tag="{Binding}" Click="OnVacuumTableClick" IsVisible="{Binding CanAnalyze}" />
+                    <MenuItem Header="{l:Tr Sidebar_Truncate}" Tag="{Binding}" Click="OnTruncateTableClick" IsVisible="{Binding CanTruncate}" />
+                    <MenuItem Header="{l:Tr Sidebar_RenameItem}" Tag="{Binding}" Click="OnRenameTableClick" />
+                    <MenuItem Header="{l:Tr Sidebar_DropItem}" Tag="{Binding}" Click="OnDropTableClick" />
+                </MenuItem>
+            </ContextMenu>
+        </DataTemplate>
+    </UserControl.Resources>
     <UserControl.DataTemplates>
         <DataTemplate DataType="vm:SchemaNode">
             <!-- A schema excluded from autocomplete stays in the tree, dimmed and
@@ -64,37 +95,11 @@
                  metric, so it lines up in a right-hand column where sizes can be
                  compared at a glance, and a long name trims before it instead of
                  pushing it off the edge. -->
-            <DockPanel>
-                <DockPanel.ContextMenu>
-                    <!-- The default action first (the same browse a double-click
-                         runs, UI design rule 2), then Copy Name like the schema
-                         and role menus. Alter Table… is for relations ALTER TABLE
-                         can change, and Back Up Table… for relations that hold rows
-                         of their own, so views and materialized views leave both out. -->
-                    <ContextMenu>
-                        <MenuItem Header="{l:Tr Sidebar_BrowseRows}" Tag="{Binding}" Click="OnBrowseTableClick" />
-                        <MenuItem Header="{l:Tr Sidebar_CopyName}" Tag="{Binding}" Click="OnCopyTableNameClick" />
-                        <Separator />
-                        <MenuItem Header="{l:Tr Sidebar_SourceDdl}" Tag="{Binding}" Click="OnShowSourceClick" />
-                        <MenuItem Header="{l:Tr Sidebar_AlterTable}" Tag="{Binding}" Click="OnAlterTableClick" IsVisible="{Binding CanAlter}" />
-                        <MenuItem Header="{l:Tr Sidebar_BackUpTable}" Tag="{Binding}" Click="OnBackUpTableClick" IsVisible="{Binding CanBackUp}" />
-                        <!-- One submenu for the rest (the owner's call): each item only
-                             where PostgreSQL accepts its statement. Views keep Rename and
-                             Drop; materialized views also Analyze and Vacuum; Truncate is
-                             for tables. Truncate and Drop confirm, Rename asks for a name. -->
-                        <MenuItem Header="{l:Tr Sidebar_Maintenance}">
-                            <MenuItem Header="{l:Tr Sidebar_Analyze}" Tag="{Binding}" Click="OnAnalyzeTableClick" IsVisible="{Binding CanAnalyze}" />
-                            <MenuItem Header="{l:Tr Sidebar_Vacuum}" Tag="{Binding}" Click="OnVacuumTableClick" IsVisible="{Binding CanAnalyze}" />
-                            <MenuItem Header="{l:Tr Sidebar_Truncate}" Tag="{Binding}" Click="OnTruncateTableClick" IsVisible="{Binding CanTruncate}" />
-                            <MenuItem Header="{l:Tr Sidebar_RenameItem}" Tag="{Binding}" Click="OnRenameTableClick" />
-                            <MenuItem Header="{l:Tr Sidebar_DropItem}" Tag="{Binding}" Click="OnDropTableClick" />
-                        </MenuItem>
-                    </ContextMenu>
-                </DockPanel.ContextMenu>
+            <DockPanel views:RowMenu.Template="{StaticResource TableMenu}">
                 <!-- One family icon per relation kind (table/view/matview/partitioned)
                      with the exact kind on hover — same one-glyph-plus-tooltip
                      language the column type family uses -->
-                <PathIcon DockPanel.Dock="Left" Margin="0,0,6,0"
+                <cmd:TypeIcon DockPanel.Dock="Left" Margin="0,0,6,0"
                           Data="{Binding Kind, Converter={x:Static conv2:RelationKindIconConverter.Instance}}"
                           Width="12" Height="12" VerticalAlignment="Center" Opacity="0.75"
                           ToolTip.Tip="{Binding Kind, Converter={x:Static conv2:RelationKindLabelConverter.Instance}}"

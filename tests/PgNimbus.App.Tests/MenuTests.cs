@@ -1,4 +1,6 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.VisualTree;
@@ -464,15 +466,45 @@ public class MenuTests
     private static void Click(NativeMenuItem item) =>
         ((INativeMenuItemExporterEventsImplBridge)item).RaiseClicked();
 
+    [Test]
+    public async Task A_table_row_builds_its_menu_when_it_is_right_clicked()
+    {
+        await Ui.Run(async () =>
+        {
+            var (window, _) = Scenarios.Shell();
+            Ui.Show(window);
+            var row = window.GetVisualDescendants().OfType<Panel>().First(p => p.DataContext is TableNode { Name: "customers" } && RowMenu.GetTemplate(p) is not null);
+            await Assert.That(row.ContextMenu).IsNull();
+
+            // Over the icon: the row itself has no background for the pointer to find.
+            // Twice: the first click builds the menu, the second finds it there.
+            var icon = row.GetVisualDescendants().OfType<TypeIcon>().Single();
+            for (var i = 0; i < 2; i++)
+            {
+                var at = icon.TranslatePoint(new Point(6, 6), window)!.Value;
+                window.MouseDown(at, MouseButton.Right);
+                window.MouseUp(at, MouseButton.Right);
+                Ui.Settle();
+                await Assert.That(row.ContextMenu is { IsOpen: true }).IsTrue();
+                await Assert.That((row.ContextMenu!.Items.OfType<MenuItem>().First().Tag as TableNode)?.Name).IsEqualTo("customers");
+
+                row.ContextMenu.Close();
+                Ui.Settle();
+            }
+
+            window.Close();
+        });
+    }
+
     /// <summary>
-    /// The context menu a tree row's template carries, opened and closed once so
+    /// The context menu a tree row carries (a table's is built on demand, RowMenu), opened and closed once so
     /// its items' bindings (the IsVisible ones) have been evaluated against the
     /// row: an unopened menu has no data context to bind to yet.
     /// </summary>
     private static ContextMenu ContextMenuFor(Window window, Func<object?, bool> node)
     {
         var panel = window.GetVisualDescendants().OfType<Panel>()
-            .First(p => p.ContextMenu is not null && node(p.DataContext));
+            .First(p => node(p.DataContext) && RowMenu.For(p) is not null);
         var menu = panel.ContextMenu!;
         menu.Open(panel);
         Ui.Settle();

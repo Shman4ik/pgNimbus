@@ -38,7 +38,7 @@ public class TableMaintenanceTests
     private static void ClickMaintenanceItem(Window window, string table, string header)
     {
         var panel = window.GetVisualDescendants().OfType<Panel>()
-            .First(p => p.ContextMenu is not null && p.DataContext is TableNode node && node.Name == table);
+            .First(p => p.DataContext is TableNode node && node.Name == table && RowMenu.For(p) is not null);
         var menu = panel.ContextMenu!;
         menu.Open(panel);
         Ui.Settle();
