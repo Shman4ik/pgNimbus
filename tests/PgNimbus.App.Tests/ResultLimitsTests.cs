@@ -151,6 +151,35 @@ public class ResultLimitsTests
         });
     }
 
+    [Test]
+    [Arguments(50, 1)]
+    [Arguments(5_000, 2)]
+    public async Task Rows_reach_the_grid_once_when_the_first_batch_was_all_of_them(int rows, int deliveries, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(ConnectionString))
+        {
+            Skip.Test("PGNIMBUS_TEST_CONN not set — no Postgres to run the query against.");
+        }
+
+        await using var dataSource = NpgsqlDataSource.Create(ConnectionString!);
+        await Ui.Run(async () =>
+        {
+            // Each delivery builds every cell on screen; a browse page was built twice.
+            var tab = new QueryViewModel(new QueryEngine(dataSource), new ExplainService(dataSource))
+            {
+                Sql = $"SELECT g FROM generate_series(1, {rows}) g",
+            };
+            var delivered = 0;
+            tab.PropertyChanged += (_, e) => delivered += e.PropertyName == nameof(QueryViewModel.Rows) && tab.Rows.Count > 0 ? 1 : 0;
+            await tab.RunCommand.ExecuteAsync(null);
+
+            await Assert.That(tab.HasError).IsFalse();
+            await Assert.That(tab.Rows.Count).IsEqualTo(rows);
+            await Assert.That(tab.RowCountText).IsEqualTo($"{rows:N0} rows");
+            await Assert.That(delivered).IsEqualTo(deliveries);
+        });
+    }
+
     /// <summary>An in-memory stand-in for the engine's batch stream that records how far it was read.</summary>
     private sealed class ProducedBatches(int batches, int rowsPerBatch, int textLength)
     {

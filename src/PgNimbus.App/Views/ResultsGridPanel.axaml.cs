@@ -414,8 +414,11 @@ public partial class ResultsGridPanel : UserControl, IEditCommandTarget
         _activeQuery.RowDetail.InspectRequested += OnRowDetailInspectRequested;
         _activeQuery.RowDetail.NavigateRequested += OnRowDetailNavigate;
 
-        PointGridAt(_activeQuery.Rows);
+        // Columns before rows: a column added to a grid that has rows adds a cell to
+        // each of them, one column at a time.
+        ResultsGrid.ItemsSource = null;
         RebuildColumns(_activeQuery);
+        PointGridAt(_activeQuery.Rows);
         // The new tab's staged set (if any) tints different rows than the old
         // tab's — repaint once its rows have realized.
         PostRowHighlightRefresh();
@@ -1622,7 +1625,17 @@ public partial class ResultsGridPanel : UserControl, IEditCommandTarget
                 return false;
             }
 
-            column.Header = CreateColumnHeader(i, query.ColumnNames[i], declaredType, category, editorMeta);
+            // The context mostly adds flags to the tooltip ("primary key"); a new header
+            // for every column is only for the ones whose icon changes too (an enum,
+            // known as one only from the catalog).
+            if (column.Header is StackPanel header && HeaderIcon(header) == Converters.PgTypeVisuals.IconFor(category))
+            {
+                SetHeaderTooltip(header, BuildHeaderTooltip(declaredType, category, editorMeta));
+            }
+            else
+            {
+                column.Header = CreateColumnHeader(i, query.ColumnNames[i], declaredType, category, editorMeta);
+            }
         }
 
         return true;
@@ -1815,7 +1828,7 @@ public partial class ResultsGridPanel : UserControl, IEditCommandTarget
 
         if (Converters.PgTypeVisuals.IconFor(category) is { } icon)
         {
-            panel.Children.Add(new PathIcon
+            panel.Children.Add(new TypeIcon
             {
                 Data = icon,
                 Width = 11,
@@ -1831,13 +1844,19 @@ public partial class ResultsGridPanel : UserControl, IEditCommandTarget
             VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
         });
 
-        if (BuildHeaderTooltip(displayType, category, meta) is { } tip)
-        {
-            ToolTip.SetTip(panel, tip);
-            ToolTip.SetShowDelay(panel, 300);
-        }
-
+        SetHeaderTooltip(panel, BuildHeaderTooltip(displayType, category, meta));
         return panel;
+    }
+
+    private static Geometry? HeaderIcon(StackPanel header) => header.Children.OfType<TypeIcon>().FirstOrDefault()?.Data;
+
+    private static void SetHeaderTooltip(StackPanel header, string? tip)
+    {
+        if (!Equals(ToolTip.GetTip(header), tip))
+        {
+            ToolTip.SetTip(header, tip);
+            ToolTip.SetShowDelay(header, 300);
+        }
     }
 
     // displayType is the declared type shown to the user (a domain keeps its own

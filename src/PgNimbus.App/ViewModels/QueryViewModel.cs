@@ -912,11 +912,11 @@ public sealed partial class QueryViewModel : ObservableObject
                     // batches back-to-back without ever yielding — a big unbounded result set freezes
                     // the UI and makes Cancel unresponsive until the whole query finishes.
                     //
-                    // The grid gets exactly two row deliveries: the first batch immediately (the
+                    // The grid gets at most two row deliveries: the first batch immediately (the
                     // "first screenful renders before the query finishes" promise), and the full
-                    // list swapped in at the end (see the Rows doc comment for why bulk mutation
-                    // of a bound collection is ruinously slow). In between, only the status line
-                    // ticks — appended rows would land below the fold anyway.
+                    // list swapped in at the end, when it is longer (see the Rows doc comment for
+                    // why bulk mutation of a bound collection is ruinously slow). In between, only
+                    // the status line ticks — appended rows would land below the fold anyway.
                     try
                     {
                         await Task.Run(async () =>
@@ -966,8 +966,13 @@ public sealed partial class QueryViewModel : ObservableObject
                     {
                         // Runs on the UI thread (the awaiter resumed here) for
                         // success, cancellation, and failure alike, so whatever
-                        // was streamed is always what the grid shows.
-                        Rows = new AvaloniaList<object?[]>(allRows);
+                        // was streamed is always what the grid shows. A result that
+                        // fit in the first batch (every browse page) is there already:
+                        // swapping in an equal list built every cell on screen again.
+                        if (allRows.Count == 0 || Rows.Count != allRows.Count)
+                        {
+                            Rows = new AvaloniaList<object?[]>(allRows);
+                        }
                     }
 
                     Status = Strings.Results_StatusDone;
@@ -1262,6 +1267,15 @@ public sealed partial class QueryViewModel : ObservableObject
 
     private void SetColumnNames(IEnumerable<string> names)
     {
+        // The rows on screen belong to the previous columns, and the caller assigns
+        // the new ones next. Left in the grid, each of them got a cell for every
+        // column being added, only to be thrown away a line later: half a second for
+        // a 300-column result after another one (UI-thread audit, round 2).
+        if (Rows.Count > 0)
+        {
+            Rows = [];
+        }
+
         ColumnNames.ReplaceAll(names);
         OnPropertyChanged(nameof(ColumnCapText));
         OnPropertyChanged(nameof(CapStatusText));
