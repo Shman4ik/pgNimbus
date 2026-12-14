@@ -9,7 +9,7 @@
 
 <p align="center">
   <b>A fast PostgreSQL client that talks to your database and nothing else.</b><br>
-  On screen in about 0.2 s. Results stream while the query runs. No telemetry, no account, no cloud.<br>
+  On screen in about half a second on Windows, 0.2 s on Linux. Results stream while the query runs. No telemetry, no account, no cloud.<br>
   Free and open source, from the same family as <a href="https://github.com/Shman4ik/kubeNimbus">kubeNimbus</a>.
 </p>
 
@@ -45,7 +45,7 @@ Since then 1.1 made large databases quick to move around in, 1.2 added backing u
 
 pgNimbus is written by a .NET developer who also runs the DevOps for the team, which means a dozen short trips into the database a day: check a row, see what a migration actually did, find out what is holding a lock. Every one of those trips used to start with waiting for pgAdmin to open. Three things don't bend:
 
-- **It's fast where you wait.** A NativeAOT binary, not Electron: about 0.2 s to a window, rows on screen while the query is still running, and <kbd>Esc</kbd> stops a query mid-flight. Measured on every release.
+- **It's fast where you wait.** A NativeAOT binary, not Electron: on screen in about half a second on Windows and 0.2 s on Linux. Rows appear while the query is still running, and <kbd>Esc</kbd> stops a query mid-flight. The Linux numbers are [measured on every release](#-benchmarks).
 - **Your data stays yours.** No telemetry, no update checks, no crash uploads, no account, no AI features. The only connections it opens go to your Postgres servers and SSH tunnels.
 - **It's built for the keyboard.** <kbd>Ctrl</kbd>+<kbd>K</kbd> reaches any table or command, a connection string in any format fills the form, and autocomplete reads SQL the way the server does.
 
@@ -138,9 +138,11 @@ Every tagged release runs a benchmark job and publishes the history at **<https:
 
 | Metric | Result |
 | --- | --- |
-| Process start to first rendered frame, NativeAOT | ~0.2 s (~2 s for the same code JIT-compiled) |
+| Process start to first frame on Linux, NativeAOT | ~0.2 s (~2 s for the same code JIT-compiled) |
 | First row batch of a 100,000-row `SELECT` | ~10 ms |
 | Full stream of those 100,000 rows | ~150 ms |
+
+Windows takes longer to start, and the release job doesn't measure it. On one Windows 11 PC with an NVIDIA GPU (December 2026, median of 50 launches), the window opens after about 0.38 s and its first frame is drawn after about 0.53 s. Most of that last step is shader compilation.
 
 The numbers are machine-relative; the point of the chart is that a regression shows up as a step in the release that caused it. `scripts/benchmarks/run-benchmarks.sh` runs the same suite locally.
 

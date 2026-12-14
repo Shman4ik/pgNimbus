@@ -1,8 +1,8 @@
 # pgNimbus documentation
 
 pgNimbus is a fast, open-source PostgreSQL client that talks to your database
-and nothing else. It is on screen in about 0.2 s, streams results while the
-query runs, and sends no telemetry.
+and nothing else. It is on screen in about half a second on Windows and 0.2 s on
+Linux, streams results while the query runs, and sends no telemetry.
 
 These pages cover how to use it. For why it exists and the benchmark numbers,
 see the [README on GitHub](https://github.com/Shman4ik/pgNimbus); for what may

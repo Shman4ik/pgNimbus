@@ -126,12 +126,17 @@ comparison to learn what a release changed. If a change renames a metric in
 `benchmarks.json`, its gh-pages history starts over under the new name, and it
 drops out of the next comparison.
 
-**User-facing copy quotes the CI number, never a local one** (2026-09). The
-README, the docs home page and the landing page say "about 0.2 s", which is what
-the GitHub runner has recorded for NativeAOT startup on every release since late
-July. They used to say "~100 ms", a figure from a development sandbox that no
+**User-facing copy names the platform of every startup number** (2026-12). The
+README, the docs home page and the landing page say "about half a second on
+Windows, 0.2 s on Linux" (the landing page's meta descriptions give the Windows
+figure alone). The Linux number is what the GitHub runner has recorded
+for NativeAOT startup on every release since late July. The Windows one is not in
+CI: 0.38 s to the window and 0.53 s to the first frame, the median of 50 launches
+on one PC, and the README says so (`docs/dev/design/startup-2026-12.md`, which
+also says why the startup probe can't be used for it). Until 2026-12 the copy said
+"about 0.2 s" with no platform, in an app whose main platform is Windows. They used to say "~100 ms", a figure from a development sandbox that no
 public chart backed, which is exactly the kind of number a Show HN thread asks
-about first. If the CI figure moves for good, change all three together.
+about first. If a figure moves for good, change all three together.
 
 ## Release pipeline
 
