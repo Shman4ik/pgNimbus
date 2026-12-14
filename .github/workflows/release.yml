@@ -627,6 +627,13 @@ jobs:
       id-token: write
       attestations: write
     steps:
+      # For the release notes alone. Before the download: checkout empties
+      # the workspace.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/release-notes
+          persist-credentials: false
+
       # Only the artifacts that ship in the Release. Notably excluded:
       # windows-msix (Store-submission-only, see windows-packages),
       # publish-linux-x64 (benchmark input — its .tar.gz would otherwise
@@ -669,11 +676,13 @@ jobs:
           # Developer account is added — drop --prerelease once that lands.
           # An unmatched glob stays literal and fails the upload, which is
           # right: a missing package is a broken release, not a smaller one.
+          # The notes are hand-written and go in now: GitHub mails them to
+          # watchers when the release is created, and never again.
           gh release create "$TAG" \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
-            --title "$TAG" \
-            --generate-notes \
+            --title "pgNimbus ${TAG#v}" \
+            --notes-file "$GITHUB_WORKSPACE/.github/release-notes/$TAG.md" \
             --prerelease \
             ./*.dmg \
             ./*.zip \

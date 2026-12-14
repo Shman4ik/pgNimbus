@@ -47,6 +47,17 @@ runs:
           exit 1
         fi
 
+        # A release is published with these notes, and GitHub's mail to
+        # watchers carries the text it was published with: notes pasted in
+        # later never reach it. Checked here, not in the "release" job, so a
+        # rehearsal (which never runs that job) catches a missing file before
+        # the tag exists, and a tag can't be moved once pushed.
+        notes=".github/release-notes/v$VERSION.md"
+        if [[ "$VERSION" != 0.0.0-ci.* && ! -s "$notes" ]]; then
+          echo "::error::Write $notes before releasing $VERSION (docs/dev/RELEASE-CHECKLIST.md)" >&2
+          exit 1
+        fi
+
         echo "version=$VERSION" >> "$GITHUB_OUTPUT"
         echo "VERSION=$VERSION" >> "$GITHUB_ENV"
         echo "Building version $VERSION"

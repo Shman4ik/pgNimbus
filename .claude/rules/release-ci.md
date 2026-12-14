@@ -146,6 +146,15 @@ audit findings 5 and 15). Four things the audit found, each now a rule:
   than quietly replacing assets someone may already have downloaded; delete
   the release and re-run, or cut a new tag. Immutable releases are on
   (2026-09-30), so a published release can only be followed by a new tag.
+- **The notes are a file in the repo**, `.github/release-notes/vX.Y.Z.md`, and
+  the release is created with `--notes-file` (2026-12). It used to be created
+  with `--generate-notes` and the hand-written notes pasted in afterwards:
+  GitHub mails watchers once, when the release is created, so every mail held
+  the raw list of PR titles while the page looked fine. The version action
+  refuses a release version with no notes file, in every build job, so a
+  `workflow_dispatch` rehearsal with `version=X.Y.Z` fails before the tag is
+  pushed (a tag can't be moved afterwards). A dispatch with no version needs
+  none.
 
 **Every package is launched before it ships.** Each build job runs
 `scripts/release/smoke-launch.sh` (or `Smoke-Launch.ps1` on Windows) against
