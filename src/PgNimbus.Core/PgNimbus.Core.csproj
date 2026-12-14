@@ -23,21 +23,77 @@
 
   <!-- Localization (see Localization/Localizer.cs). The English base file is not
        shipped: the generator compiles its text into the Strings accessors. Each
-       translation is embedded as it is, in this assembly, under a plain name:
-       never compiled to .resources and never a culture-named satellite assembly
-       (which InvariantGlobalization and NativeAOT can't take). -->
+       translation is embedded gzipped, as a plain manifest resource named
+       PgNimbus.Strings.<tag>.resx.gz: never compiled to .resources and never a
+       culture-named satellite assembly (which InvariantGlobalization and NativeAOT
+       can't take). The .resx files stay the sources people edit; the target below
+       writes a compressed copy of each under obj/ and the build embeds that. -->
   <ItemGroup>
     <EmbeddedResource Remove="Localization\Strings.resx" />
+    <EmbeddedResource Remove="Localization\Strings.*.resx" />
     <AdditionalFiles Include="Localization\Strings.resx" />
-    <EmbeddedResource Update="Localization\Strings.*.resx"
-                      Type="Non-Resx"
-                      WithCulture="false"
-                      LogicalName="PgNimbus.%(Filename)%(Extension)" />
     <ProjectReference Include="..\PgNimbus.Strings.Generator\PgNimbus.Strings.Generator.csproj"
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false"
                       GlobalPropertiesToRemove="PublishAot;PublishTrimmed;RuntimeIdentifier;SelfContained" />
   </ItemGroup>
+
+  <!-- Gzips a .resx for embedding, with its translator <comment> elements dropped
+       (the loader reads names and values only; they are half of each file). Output is
+       deterministic: the gzip header's time, flags and OS bytes are fixed. Roslyn inline
+       task, so it needs nothing beyond the SDK, on every OS. -->
+  <UsingTask TaskName="PgNimbusGzipResx" TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Sources ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <OutputDirectory ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO.Compression" />
+      <Using Namespace="System.Text.RegularExpressions" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        Directory.CreateDirectory(OutputDirectory);
+        foreach (var source in Sources)
+        {
+            var text = File.ReadAllText(source.ItemSpec, new UTF8Encoding(false));
+            text = Regex.Replace(text, @"\s*<comment>.*?</comment>", "", RegexOptions.Singleline);
+            using var packed = new MemoryStream();
+            // (CompressionLevel)3 is SmallestSize, which the task's netstandard references lack.
+            using (var gzip = new GZipStream(packed, (CompressionLevel)3, leaveOpen: true))
+            {
+                var bytes = new UTF8Encoding(false).GetBytes(text);
+                gzip.Write(bytes, 0, bytes.Length);
+            }
+
+            var result = packed.ToArray();
+            for (var i = 4; i < 10; i++)
+            {
+                result[i] = i == 9 ? (byte)255 : (byte)0; // MTIME 0, XFL 0, OS unknown
+            }
+
+            File.WriteAllBytes(Path.Combine(OutputDirectory, Path.GetFileName(source.ItemSpec) + ".gz"), result);
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <!-- Two targets because items created inside a target that Inputs/Outputs skips
+       would vanish on an incremental build. -->
+  <Target Name="PgNimbusTranslationItems" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <PgNimbusTranslation Include="Localization\Strings.*.resx" />
+      <EmbeddedResource Include="$(IntermediateOutputPath)l10n\%(PgNimbusTranslation.Filename)%(PgNimbusTranslation.Extension).gz"
+                        Type="Non-Resx"
+                        WithCulture="false"
+                        LogicalName="PgNimbus.%(PgNimbusTranslation.Filename)%(PgNimbusTranslation.Extension).gz" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="PgNimbusCompressTranslations" BeforeTargets="AssignTargetPaths" DependsOnTargets="PgNimbusTranslationItems"
+          Inputs="@(PgNimbusTranslation);$(MSBuildProjectFullPath)"
+          Outputs="@(PgNimbusTranslation->'$(IntermediateOutputPath)l10n\%(Filename)%(Extension).gz')">
+    <PgNimbusGzipResx Sources="@(PgNimbusTranslation)" OutputDirectory="$(IntermediateOutputPath)l10n" />
+  </Target>
 
   <ItemGroup>
     <PackageReference Include="Npgsql" Version="11.0.0" />

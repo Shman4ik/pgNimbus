@@ -3,7 +3,7 @@
 pgNimbus keeps all of its interface text in one file. English is the base:
 [`src/PgNimbus.Core/Localization/Strings.resx`](../../src/PgNimbus.Core/Localization/Strings.resx).
 A language is one more file next to it, holding the same keys with translated
-values. Nothing else needs to change: the build embeds the file, and Settings
+values. Nothing else needs to change: the build embeds a compressed copy of the file, and Settings
 lists the language.
 
 ## Add a language

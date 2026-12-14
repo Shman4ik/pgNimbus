@@ -31,9 +31,10 @@ carries a `<comment>` that tells the translator where the text appears. What we 
 *not* use is the rest of the `.resx` machinery:
 
 - **No `ResourceManager`, no satellite assemblies.** A translation is embedded in
-  `PgNimbus.Core.dll` as the file itself (`Type="Non-Resx" WithCulture="false"`,
-  logical name `PgNimbus.Strings.zh-Hans.resx`) and parsed with `XmlReader` when the
-  app starts. `ResourceManager` finds translations by `CultureInfo` in satellite
+  `PgNimbus.Core.dll` as a gzipped copy of the file (`Type="Non-Resx"
+  WithCulture="false"`, logical name `PgNimbus.Strings.zh-Hans.resx.gz`; the build
+  writes the copy under `obj/` and drops the translator comments from it) and
+  decompressed and parsed with `XmlReader` when the app starts. `ResourceManager` finds translations by `CultureInfo` in satellite
   assemblies, and both halves fail here: the App runs with `InvariantGlobalization`
   (only the invariant culture exists), and a culture-named satellite under NativeAOT
   crashed Avalonia's asset resolver at startup (the App csproj's

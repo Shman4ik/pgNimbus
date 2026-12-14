@@ -2939,9 +2939,12 @@ translator's side is [`docs/dev/translating.md`](../docs/dev/translating.md).
 - **No ResourceManager and no satellite assemblies.** The App runs with
   `InvariantGlobalization`, and a culture-named satellite crashed Avalonia's
   asset resolver under NativeAOT (the App csproj's `SatelliteResourceLanguages`
-  note). A translation is embedded in `PgNimbus.Core.dll` as the file itself
-  (`Type="Non-Resx" WithCulture="false"`) and read by `Localizer` with
-  `XmlReader` (no DTD); English is compiled into the accessors, so a key a
+  note). A translation is embedded in `PgNimbus.Core.dll` as a gzipped copy of the
+  file (2026-12: 2.7 MB of XML became ~0.23 MB): a `PgNimbusGzipResx` inline task in
+  the Core csproj writes `obj/<cfg>/<tfm>/l10n/Strings.<tag>.resx.gz` (translator
+  `<comment>`s dropped, deterministic header, incremental on the source), embedded
+  as `PgNimbus.Strings.<tag>.resx.gz` (`Type="Non-Resx" WithCulture="false"`), and
+  `Localizer` reads it through `GZipStream` and `XmlReader` (no DTD); English is compiled into the accessors, so a key a
   translation lacks reads as English. The OS language comes from
   `Platform/SystemLanguages` (Windows `GetUserPreferredUILanguages`, macOS
   `CFLocaleCopyPreferredLanguages`, POSIX variables), never from

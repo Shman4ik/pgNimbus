@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Compression;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Xml;
@@ -8,8 +9,8 @@ namespace PgNimbus.Core.Localization;
 /// <summary>
 /// The string table behind <see cref="Strings"/>. English is compiled into the
 /// accessors, so with nothing loaded every string is English; <see cref="Load"/>
-/// reads one translation (<c>Strings.&lt;tag&gt;.resx</c>, embedded in this
-/// assembly) and every key it lacks still reads as English.
+/// reads one translation (<c>Strings.&lt;tag&gt;.resx</c>, embedded gzipped in this
+/// assembly as <c>PgNimbus.Strings.&lt;tag&gt;.resx.gz</c>) and every key it lacks still reads as English.
 /// <para>
 /// Deliberately not <c>ResourceManager</c>: that looks translations up in satellite
 /// assemblies by <see cref="CultureInfo"/>, and the App runs with
@@ -38,7 +39,7 @@ public static class Localizer
     public const string Pseudo = "qps-ploc";
 
     private const string ResourcePrefix = "PgNimbus.Strings.";
-    private const string ResourceSuffix = ".resx";
+    private const string ResourceSuffix = ".resx.gz";
 
     private static Dictionary<string, string>? _table;
     private static bool _pseudo;
@@ -180,7 +181,7 @@ public static class Localizer
             return;
         }
 
-        using var stream = typeof(Localizer).Assembly.GetManifestResourceStream(ResourcePrefix + language + ResourceSuffix);
+        using var stream = OpenTranslation(language);
         if (stream is null)
         {
             return;
@@ -472,9 +473,15 @@ public static class Localizer
             .Order(StringComparer.Ordinal),
     ];
 
+    // The embedded translation for tag, decompressed as it is read; null if there is none.
+    private static GZipStream? OpenTranslation(string tag) =>
+        typeof(Localizer).Assembly.GetManifestResourceStream(ResourcePrefix + tag + ResourceSuffix) is { } packed
+            ? new GZipStream(packed, CompressionMode.Decompress)
+            : null;
+
     private static string? NativeNameOf(string tag)
     {
-        using var stream = typeof(Localizer).Assembly.GetManifestResourceStream(ResourcePrefix + tag + ResourceSuffix);
+        using var stream = OpenTranslation(tag);
         var name = stream is null ? null : Read(stream).GetValueOrDefault("_LanguageName");
         return string.IsNullOrWhiteSpace(name) ? null : name;
     }
