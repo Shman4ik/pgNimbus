@@ -84,6 +84,10 @@ public partial class ResultsGridPanel : UserControl, IEditCommandTarget
     public ResultsGridPanel()
     {
         InitializeComponent();
+        // Row details and the cell inspector stay out of the tree until one of them
+        // is opened (see ShowOverlay).
+        ((Panel)RowDetailOverlay.Parent!).Children.Remove(RowDetailOverlay);
+        ((Panel)CellInspectorOverlay.Parent!).Children.Remove(CellInspectorOverlay);
         Localizer.WhenChanged(this, static panel => panel.UpdateRunHint());
 
         // Column resizing is the DataGrid's own, but the cap that keeps one long
@@ -134,15 +138,10 @@ public partial class ResultsGridPanel : UserControl, IEditCommandTarget
         CellInspectorCard.AddHandler(KeyDownEvent, OnCellInspectorCardKeyDown, RoutingStrategies.Tunnel);
     }
 
-    // The window's root panel the cell inspector overlay is re-hosted into (see below).
-    private Panel? _inspectorOverlayHost;
-
-    // Hoist the cell inspector overlay out of this panel's layout so it covers
-    // the whole window rather than just the results-pane row it lives in.
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
-        HoistCellInspectorToWindowRoot();
+        ShowOpenOverlays();
         UpdateRunHint();
         Hotkeys.Changed += UpdateRunHint;
     }
@@ -185,54 +184,78 @@ public partial class ResultsGridPanel : UserControl, IEditCommandTarget
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        // Deliberately do NOT remove the hoisted overlay from the window root
-        // here. In practice this panel only ever detaches when its window is
-        // closing, and mutating the root's Children mid-teardown is a deadlock:
-        // the root is itself detaching, so Remove() serializes a compositor
-        // change onto a window whose native handle DestroyWindow is already
-        // tearing down — the UI thread blocks in DestroyWindow waiting on the
-        // render thread, which is waiting to drain that change. (The regression
-        // that broke "Switch connection": closing the previous window hung the
-        // whole UI. Introduced with the hoist in 3d0b8e0.) Letting the window
-        // teardown dispose the overlay with the rest of the tree is exactly the
-        // pre-extraction behavior, when the overlay was a static child of
-        // MainWindow's root grid. We only drop our claim on it so that if the
-        // panel is ever reparented into a live window, HoistCellInspectorToWindowRoot
-        // re-hoists (it already reparents the overlay off whatever old parent it
-        // still has).
-        _inspectorOverlayHost = null;
+        // Deliberately do NOT remove a hosted overlay from the window root here.
+        // In practice this panel only ever detaches when its window is closing,
+        // and mutating the root's Children mid-teardown is a deadlock: the root is
+        // itself detaching, so Remove() serializes a compositor change onto a
+        // window whose native handle DestroyWindow is already tearing down — the
+        // UI thread blocks in DestroyWindow waiting on the render thread, which is
+        // waiting to drain that change. (The regression that broke "Switch
+        // connection": closing the previous window hung the whole UI. Introduced
+        // with the hoist in 3d0b8e0.) The window's teardown disposes the overlays
+        // with the rest of its tree, and ShowOverlay moves one whose panel was
+        // reparented into another live window.
         Hotkeys.Changed -= UpdateRunHint;
 
         base.OnDetachedFromVisualTree(e);
     }
 
-    // The cell inspector is defined inside this panel (its JSON editor, sync, and
-    // highlighting all belong here), but the panel sits in the editor/results
-    // split's results row, so a child overlay would only dim/center within that
-    // row. Reparent it into the window's root Grid — a stretch panel that fills
-    // the whole top level — so the scrim dims everything and the card centers in
-    // the middle of the window, exactly like the command-palette overlay that is
-    // its sibling there. The binding context is unaffected: the root inherits the
-    // window's MainViewModel DataContext, so {Binding CellInspector…} resolves as
-    // before. Falls back to leaving it in-panel if the host isn't the expected
-    // shape (never a crash, just a scoped overlay).
-    private void HoistCellInspectorToWindowRoot()
+    // The two overlays are defined inside this panel (the inspector's JSON editor,
+    // sync, and highlighting all belong here), but the panel sits in the
+    // editor/results split's results row, so a child overlay would only dim and
+    // center within that row. They are hosted in the window's root Grid — a
+    // stretch panel that fills the whole top level — so the scrim dims everything
+    // and the card centers in the middle of the window, exactly like the
+    // command-palette overlay that is their sibling there. The binding context is
+    // unaffected: the root inherits the window's MainViewModel DataContext, so
+    // {Binding CellInspector…} resolves as before. With a host of another shape
+    // they go back into this panel (never a crash, just a scoped overlay).
+    //
+    // An overlay joins the tree the first time it opens and stays there. Every
+    // element that joins is styled, shown or not, so hosting both as the window
+    // opened cost each launch 4 to 5 ms of UI-thread work for two panels nobody
+    // had asked for yet (docs/dev/design/startup-2026-12.md).
+    private void ShowOverlay(Control overlay)
     {
-        if (_inspectorOverlayHost is not null
-            || TopLevel.GetTopLevel(this) is not Window { Content: Panel root })
+        if (TopLevel.GetTopLevel(this) is not { } topLevel)
+        {
+            // Not in a window (yet): OnAttachedToVisualTree shows what is open.
+            return;
+        }
+
+        var host = topLevel is Window { Content: Panel root } ? root : (Panel)Content!;
+        if (ReferenceEquals(overlay.Parent, host))
         {
             return;
         }
 
-        // Row details first, so the inspector — which a row-details field can
-        // open — stacks above it.
-        foreach (var overlay in new Control[] { RowDetailOverlay, CellInspectorOverlay })
+        (overlay.Parent as Panel)?.Children.Remove(overlay);
+
+        // The inspector, which a row-details field can open, stacks above row
+        // details whichever of the two was opened first.
+        var above = ReferenceEquals(overlay, RowDetailOverlay) ? host.Children.IndexOf(CellInspectorOverlay) : -1;
+        host.Children.Insert(above < 0 ? host.Children.Count : above, overlay);
+    }
+
+    private void ShowOpenOverlays()
+    {
+        if (_model?.IsRowDetailOpen == true)
         {
-            (overlay.Parent as Panel)?.Children.Remove(overlay);
-            root.Children.Add(overlay);
+            ShowOverlay(RowDetailOverlay);
         }
 
-        _inspectorOverlayHost = root;
+        if (_model?.CellInspector.IsOpen == true)
+        {
+            ShowOverlay(CellInspectorOverlay);
+        }
+    }
+
+    private void OnCellInspectorPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(CellInspectorViewModel.IsOpen))
+        {
+            ShowOpenOverlays();
+        }
     }
 
     // --- Host-driven interactions ----------------------------------------
@@ -273,6 +296,7 @@ public partial class ResultsGridPanel : UserControl, IEditCommandTarget
             _model.RowDetailFocusRequested -= OnRowDetailFocusRequested;
             _model.FilterEditorRequested -= OnFilterEditorRequested;
             _model.CellInspector.ConfirmDiscardRequested = null;
+            _model.CellInspector.PropertyChanged -= OnCellInspectorPropertyChanged;
         }
 
         _model = DataContext as MainViewModel;
@@ -283,15 +307,22 @@ public partial class ResultsGridPanel : UserControl, IEditCommandTarget
             _model.RowDetailFocusRequested += OnRowDetailFocusRequested;
             _model.FilterEditorRequested += OnFilterEditorRequested;
             _model.CellInspector.ConfirmDiscardRequested = ConfirmDiscardInspectorEditAsync;
+            _model.CellInspector.PropertyChanged += OnCellInspectorPropertyChanged;
             // Warm the FK cache in the background so the grid's FK-navigation menu
             // items (which can't await) have edges to read by the time it's opened.
             _ = _model.EnsureForeignKeysAsync();
             AttachQuery(_model.ActiveTab);
+            ShowOpenOverlays();
         }
     }
 
     private void OnMainViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(MainViewModel.IsRowDetailOpen))
+        {
+            ShowOpenOverlays();
+        }
+
         // Guarded because the tab strip's two-way SelectedItem binding can write
         // a null: CloseTab reselects before it removes, so it no longer does,
         // but the property is non-nullable by convention (a null!-initialized
