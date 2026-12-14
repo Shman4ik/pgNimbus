@@ -68,12 +68,51 @@ default privileges rebuild with one Reset; the completion popup holds the top
   (`JsonTreeNode`, `ExplainNodeViewModel`, `BlockingNode`), as the schema tree
   already did.
 
+## Round 2 (2026-12): what one element costs
+
+The releases since charted a 300-column result at 1.3 to 2.1 s and a schema of
+5,000 tables at 0.2 to 0.5 s for 92 rows. Stack samples of both put most of the
+time in one place: attaching elements. Avalonia 12 keeps no per-type index of the
+app's styles, so `StyledElement.ApplyStyles` tries every style of the app, about
+170 here, on every element that joins the tree. That is 10 to 30 µs each (24 µs for
+a `Border`, 23 µs for an empty `DataGridCell`), before its own template, and a
+300-column result made 20,000 of them. So the fixes make fewer elements, and change
+nothing on screen: the screenshots of every main-window and browse scenario are
+byte-identical before and after.
+
+| Where | Before | After |
+|---|---|---|
+| Columns arriving over the previous result's rows (`SetColumnNames`) | each old row got a cell per new column, then was thrown away: 0.4 s | the old rows go first |
+| A result that fit in the first batch (every browse page) | handed to the grid twice, every cell built twice | once |
+| A cell outside the viewport (`ResultTextColumn`) | a text block and two bindings, though the grid hides it | nothing until it is first shown |
+| The cell's and the header's template | Fluent's nine and ten elements, most of them hidden here | four and six (`ResultsGridCellTheme`, `ResultsGridHeaderTheme`) |
+| The type icon in a header and a table row | `PathIcon`, five elements | `TypeIcon`, one |
+| An edit context arriving | a new header per column: 0.13 s | the tooltips change; a new header only where the icon does |
+| A table row's context menu (`RowMenu`) | fourteen menu items built with every row | built on the first right-click |
+| The history at window open | a 7 MB file read and parsed in the constructor: 40 to 70 ms | read on the thread pool, one change when it lands |
+
+| Metric (Release, headless, one desktop; CI's three iterations / nine) | Before | After |
+|---|---|---|
+| `ui_wide_result_ms` | 1,990 / 1,570 | 980 / 640 |
+| `ui_edit_context_ms` | 157 / 122 | 0.8 / 0.5 |
+| Expanding 5,000 tables on its own, first run / from the sixth on | 580 / 170 | 375 / 130 |
+
+With three iterations much of each number is the JIT, which the shipped NativeAOT
+build does not have. `ui_schema_expand_ms` itself moves less than the last row: its
+median falls among the runs the JIT is still busy with, and at nine iterations it
+read the same before and after (190 to 225 and 210 to 250).
+
+Looked at and left alone: a palette key over 50,000 relations is three quarters scoring
+(already over the previous key's matches) and one quarter the list's layout; a key at
+the end of a 5 MB script is rendering and the layout of the lines on screen.
+
 ## Still open
 
 - **The DataGrid has no column virtualization.** It builds a cell for every
-  column of every row on screen, and laying out a column header costs about
-  0.8 ms (Release, headless) before any cell. A 300-column result still takes
-  about 1.6 s to show. Going past that needs a grid that virtualizes columns.
+  column of every row on screen, measures every cell of the first row and lays out
+  every header. With their contents gone, the empty cells and the headers are what
+  is left of a 300-column result's 0.6 s. Going past that needs a grid that
+  virtualizes columns.
 - A single cell is still read whole by Npgsql before the result budget can refuse
   its row (hard rule notes in `CLAUDE.md`).
 
@@ -90,3 +129,7 @@ default privileges rebuild with one Reset; the completion popup holds the top
   view too) and a 5,000-element JSON array, one change notification per
   palette keystroke, history change and NOTIFY drain, no row-details rebuild
   while closed, no column rebuild when an edit context arrives.
+- `WideResultTests` holds round 2: no content in off-screen cells, no rows left
+  under new columns, the grid's templates drawing what Fluent's do in every state.
+  `MenuTests` right-clicks a table row for its menu. `HistoryLoadTests` holds what a run, a pin and a
+  Clear do while a large history is still being read.

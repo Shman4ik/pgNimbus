@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PgNimbus.Core.Localization;
@@ -57,6 +58,24 @@ public sealed partial class SavedQueriesViewModel : ObservableObject
     public Task PendingHistoryWrite { get; private set; } = Task.CompletedTask;
 
     /// <summary>
+    /// Completed once <see cref="History"/> holds what the file held: at once for a
+    /// small file, and after a read on the thread pool for a large one
+    /// (<see cref="QueryHistoryStore.LoadsInline"/>). Runs are recorded meanwhile.
+    /// </summary>
+    public Task HistoryLoaded { get; } = Task.CompletedTask;
+
+    /// <summary>True while a large history file is still being read.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowHistoryEmptyHint))]
+    private bool _isHistoryLoading;
+
+    // What the user did to the list before the file's part of it arrived, applied to
+    // that part when it does. Until then the list is not the history, so nothing may
+    // write it over the file.
+    private bool _clearedWhileLoading;
+    private bool _saveWhenLoaded;
+
+    /// <summary>
     /// The label ("host/database") of the connection this window is on. A
     /// history row names its connection only when it is a different one.
     /// </summary>
@@ -93,9 +112,9 @@ public sealed partial class SavedQueriesViewModel : ObservableObject
     /// <summary>
     /// The "queries you run will appear here" hint: only while history is
     /// being recorded, since with it off they won't, and <see cref="IsHistoryOff"/>'s
-    /// line says so instead.
+    /// line says so instead; and not while the file is still being read.
     /// </summary>
-    public bool ShowHistoryEmptyHint => HasNoHistory && RecordHistory;
+    public bool ShowHistoryEmptyHint => HasNoHistory && RecordHistory && !IsHistoryLoading;
 
     /// <summary>True when history exists but the filter/scope hides all of it — drives a "no matches" hint.</summary>
     public bool HasNoHistoryMatches => History.Count > 0 && FilteredHistory.Count == 0;
@@ -125,9 +144,10 @@ public sealed partial class SavedQueriesViewModel : ObservableObject
             SavedQueries.Add(saved);
         }
 
-        foreach (var entry in _historyStore.Load())
+        var loadsInline = _historyStore.LoadsInline;
+        if (loadsInline)
         {
-            History.Add(entry);
+            History.ReplaceAll(_historyStore.Load());
         }
 
         SavedQueries.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasNoSavedQueries));
@@ -138,6 +158,43 @@ public sealed partial class SavedQueriesViewModel : ObservableObject
             ApplyHistoryFilter();
         };
         ApplyHistoryFilter();
+
+        if (!loadsInline)
+        {
+            _isHistoryLoading = true;
+            HistoryLoaded = LoadHistoryAsync();
+        }
+    }
+
+    private async Task LoadHistoryAsync()
+    {
+        var loaded = await _historyStore.LoadInBackground().ConfigureAwait(false);
+        await Dispatcher.UIThread.InvokeAsync(() => TakeLoadedHistory(loaded));
+    }
+
+    // The runs recorded while the file was read are newer than anything in it, and
+    // their own writes were queued behind the read, so they are not in it either.
+    private void TakeLoadedHistory(IReadOnlyList<QueryHistoryEntry> loaded)
+    {
+        var kept = _clearedWhileLoading ? loaded.Where(e => e.Pinned) : loaded;
+        History.ReplaceAll(QueryHistoryStore.Trim([.. History, .. kept]));
+        IsHistoryLoading = false; // after the list has them: the empty hint reads both
+        if (_saveWhenLoaded)
+        {
+            SaveHistory();
+        }
+    }
+
+    // Writes the list over the file, once the list is the whole history.
+    private void SaveHistory()
+    {
+        if (IsHistoryLoading)
+        {
+            _saveWhenLoaded = true;
+            return;
+        }
+
+        PendingHistoryWrite = _historyStore.SaveInBackground([.. History]);
     }
 
     /// <summary>
@@ -201,7 +258,7 @@ public sealed partial class SavedQueriesViewModel : ObservableObject
         }
 
         History[index] = entry with { Pinned = !entry.Pinned };
-        PendingHistoryWrite = _historyStore.SaveInBackground([.. History]);
+        SaveHistory();
     }
 
     /// <summary>The entry with this id, or null if it has since been deleted.</summary>
@@ -305,7 +362,8 @@ public sealed partial class SavedQueriesViewModel : ObservableObject
     [RelayCommand]
     private void ClearHistory()
     {
+        _clearedWhileLoading = IsHistoryLoading;
         History.ReplaceAll([.. History.Where(e => e.Pinned)]);
-        PendingHistoryWrite = _historyStore.SaveInBackground([.. History]);
+        SaveHistory();
     }
 }

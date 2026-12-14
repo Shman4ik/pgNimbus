@@ -829,8 +829,15 @@ Three rules about it:
    `SecretRedactor.Version` (do it whenever the redactor learns a shape it
    missed) re-scrubs every history on its next load. Before this, opening a
    window with a history holding five 1 MB scripts redacted all of it on the UI
-   thread, 130–190 ms (`history_load_ms`); now it reads it, ~45 ms. An older
-   pgNimbus ignores the field. That covers the result line too (`QueryHistoryStore.Redact`):
+   thread, 130–190 ms (`history_load_ms`); now it reads it, ~45 ms, and off the
+   UI thread (2026-12): a file over `QueryHistoryStore.InlineLoadBytes` (64 KB)
+   goes through `LoadInBackground`, in the write queue's order, and arrives as one
+   change (`SavedQueriesViewModel.HistoryLoaded`); a smaller one is read in the
+   constructor as before. While it is being read the list is not the history, so a
+   pin or a Clear is applied to what arrives and saved then (`SaveHistory`), never
+   the short list over the file; a run recorded meanwhile stays first
+   (`HistoryLoadTests`). An older
+   pgNimbus ignores the `Redacted` field. That covers the result line too (`QueryHistoryStore.Redact`):
    it goes through the redactor, and a statement whose text held a secret keeps
    `WithheldSummary` instead, since a server error quotes the token it failed on
    (`syntax error at or near "…"`) with no keyword beside it for the redactor to
@@ -2060,7 +2067,7 @@ Moved to [`.claude/rules/logo-assets.md`](rules/logo-assets.md), which loads whe
   2 and 3, a selection, end of input, and never a PL/pgSQL body error).
 - **UI-thread work must not grow with the data** (2026-09, UI-thread audit,
   [`docs/dev/design/ui-thread-audit.md`](../docs/dev/design/ui-thread-audit.md);
-  kubeNimbus had the same two freezes first). Five rules:
+  kubeNimbus had the same two freezes first). Six rules:
   (a) **A list that is rebuilt or trimmed changes with one notification per
   operation**: `ViewModels/RangeObservableCollection` (the class kubeNimbus has,
   by the same name) with `ReplaceAll` (one Reset), `AddRange`/`InsertRange` and
@@ -2089,8 +2096,13 @@ Moved to [`.claude/rules/logo-assets.md`](rules/logo-assets.md), which loads whe
   history writes and the grid's copy are wrapped in `Task.Run`. (e) **The
   editor's per-keystroke readers get the statement, not the document**, past
   `BackgroundCompletionThreshold` (`QueryEditorPanel.StatementAround` over a
-  `SqlStatementBoundaries` cache; `.claude/rules/sql-completion.md`).
-  `UiThreadBudgetTests` holds the counts (rows realized, notifications per
+  `SqlStatementBoundaries` cache; `.claude/rules/sql-completion.md`). (f) **What is
+  repeated per row or per column is made of few elements** (2026-12): Avalonia 12
+  matches every new element against every style of the app, about 25 µs each, so a
+  virtualized view still pays for its template times a screenful. Use `TypeIcon`
+  rather than `PathIcon` there, and don't put a `ContextMenu` in the template of a
+  long list: `views:RowMenu.Template` builds it on the first right-click (the
+  schema tree's tables). `UiThreadBudgetTests` holds the counts (rows realized, notifications per
   operation) on every build; `tools/UiBench` times the views and each release
   charts it (`.claude/rules/release-ci.md`).
 
@@ -2795,9 +2807,16 @@ Moved to [`.claude/rules/logo-assets.md`](rules/logo-assets.md), which loads whe
   (`CapStatusText`, which is `CapText` plus that; export still reads `CapText`
   alone, since every column is in the rows). It was 1,000 until the 2026-09
   UI-thread audit: the DataGrid has no column virtualization, it lays out a
-  header per column (about 0.8 ms each) and builds a cell per column of every
+  header per column and builds a cell per column of every
   row on screen, so 1,000 columns took 5 s to show and 3 s to come back to on a
-  tab switch. Row details stop at the same column. An edit context arriving
+  tab switch. Since 2026-12 each of those is made of less, without changing a
+  pixel: `ResultTextColumn` makes a cell's content when the cell is first shown,
+  the grid has its own flattened `CellTheme`/`ColumnHeaderTheme`
+  (`ResultsGridPanel.axaml`; `WideResultTests` compares every state with Fluent's,
+  so an Avalonia update that changes those shows up there), and the header icon is
+  `Grid/TypeIcon`, one element where `PathIcon` is five. `SetColumnNames` drops the
+  old rows before the new columns arrive, and a result that fit in the first batch
+  is handed to the grid once. Row details stop at the same column. An edit context arriving
   after the rows no longer rebuilds the columns
   (`ResultTextColumn.TryUpdateMetadata`; a rebuild only when a column would
   draw differently). `ColumnNames` is a

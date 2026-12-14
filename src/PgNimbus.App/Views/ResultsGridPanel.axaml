@@ -21,6 +21,107 @@
          name for the two things only it can drive: F6 focus hand-off and the
          Export/Import toolbar buttons (which live on the command bar, not this
          card). -->
+    <UserControl.Resources>
+        <!-- A results cell and a column header: Fluent's own, flattened to what the
+             results grid draws (the cell: its content and the focus ring; the header:
+             that, the sort arrow and the separator). The grid builds a cell for every
+             column of every row on screen and lays out every header, off-screen columns
+             too, and Avalonia matches each element of each against all the app's styles,
+             so on a wide result the wrappers, the transparent current-cell outline, the
+             invalid mark and the hidden vertical rule cost more than the text
+             (docs/dev/design/ui-thread-audit.md). Sizes, text and colours come from the
+             DataGridCell and DataGridColumnHeader styles, as for every other grid.
+             WideResultTests compares what both draw in every state. -->
+        <ControlTheme x:Key="ResultsGridCellTheme" TargetType="DataGridCell">
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Panel Background="Transparent">
+                        <ContentPresenter Name="PART_ContentPresenter"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}" />
+                        <Rectangle Classes="focus"
+                                   IsVisible="False"
+                                   IsHitTestVisible="False"
+                                   Stroke="{DynamicResource DataGridCellFocusVisualPrimaryBrush}"
+                                   StrokeThickness="2" />
+                        <Rectangle Classes="focus"
+                                   Margin="2"
+                                   IsVisible="False"
+                                   IsHitTestVisible="False"
+                                   Stroke="{DynamicResource DataGridCellFocusVisualSecondaryBrush}"
+                                   StrokeThickness="1" />
+                    </Panel>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:focus /template/ Rectangle.focus">
+                <Setter Property="IsVisible" Value="True" />
+            </Style>
+        </ControlTheme>
+
+        <ControlTheme x:Key="ResultsGridHeaderTheme" TargetType="DataGridColumnHeader">
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="SeparatorBrush" Value="{DynamicResource DataGridGridLinesBrush}" />
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Grid Name="PART_ColumnHeaderRoot" Background="Transparent">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" MinWidth="{DynamicResource DataGridSortIconMinWidth}" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <ContentPresenter Name="PART_ContentPresenter"
+                                          Margin="12,0,0,0"
+                                          VerticalAlignment="Center"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}" />
+                        <Path Name="SortIcon"
+                              Grid.Column="1"
+                              IsVisible="False"
+                              Height="12"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center"
+                              Fill="{TemplateBinding Foreground}"
+                              Stretch="Uniform" />
+                        <Rectangle Name="VerticalSeparator"
+                                   Grid.Column="2"
+                                   Width="1"
+                                   Fill="{TemplateBinding SeparatorBrush}"
+                                   IsVisible="{TemplateBinding AreSeparatorsVisible}" />
+                        <Rectangle Classes="focus"
+                                   Grid.ColumnSpan="2"
+                                   IsVisible="False"
+                                   IsHitTestVisible="False"
+                                   Stroke="{DynamicResource DataGridCellFocusVisualPrimaryBrush}"
+                                   StrokeThickness="2" />
+                        <Rectangle Classes="focus"
+                                   Grid.ColumnSpan="2"
+                                   Margin="2"
+                                   IsVisible="False"
+                                   IsHitTestVisible="False"
+                                   Stroke="{DynamicResource DataGridCellFocusVisualSecondaryBrush}"
+                                   StrokeThickness="1" />
+                    </Grid>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:focus-visible /template/ Rectangle.focus">
+                <Setter Property="IsVisible" Value="True" />
+            </Style>
+            <Style Selector="^:pointerover /template/ Grid#PART_ColumnHeaderRoot">
+                <Setter Property="Background" Value="{DynamicResource DataGridColumnHeaderHoveredBackgroundBrush}" />
+            </Style>
+            <Style Selector="^:pressed /template/ Grid#PART_ColumnHeaderRoot">
+                <Setter Property="Background" Value="{DynamicResource DataGridColumnHeaderPressedBackgroundBrush}" />
+            </Style>
+            <Style Selector="^:sortascending /template/ Path#SortIcon">
+                <Setter Property="IsVisible" Value="True" />
+                <Setter Property="Data" Value="{DynamicResource DataGridSortIconAscendingPath}" />
+            </Style>
+            <Style Selector="^:sortdescending /template/ Path#SortIcon">
+                <Setter Property="IsVisible" Value="True" />
+                <Setter Property="Data" Value="{DynamicResource DataGridSortIconDescendingPath}" />
+            </Style>
+        </ControlTheme>
+    </UserControl.Resources>
     <Grid>
         <!-- The results card. Row 4 of the editor/results split in MainWindow. -->
         <Border Classes="card">
@@ -104,6 +205,8 @@
                          testing, so wheel events there bypass the DataGrid's
                          own scroll handling entirely. -->
                     <DataGrid Name="ResultsGrid" Classes="zebra"
+                              CellTheme="{StaticResource ResultsGridCellTheme}"
+                              ColumnHeaderTheme="{StaticResource ResultsGridHeaderTheme}"
                               IsVisible="{Binding !ActiveTab.IsShowingPlan}"
                               IsReadOnly="{Binding !ActiveTab.IsEditable}"
                               Background="Transparent"

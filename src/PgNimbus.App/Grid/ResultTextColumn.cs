@@ -2,10 +2,12 @@ using System.Diagnostics.CodeAnalysis;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Controls.Primitives;
 using Avalonia.Data;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using PgNimbus.App.Converters;
 using PgNimbus.Core.Localization;
 using PgNimbus.Core.Schema;
@@ -95,6 +97,34 @@ public sealed class ResultTextColumn : DataGridTextColumn
             : _defaultBindingTarget;
     }
 
+    /// <summary>
+    /// The cell's text or icon, built when the cell is first shown. The grid makes a
+    /// cell for every column of every row on screen and hides the ones outside the
+    /// viewport, which on a wide result is nearly all of them; a hidden cell is never
+    /// measured, so it never gets its template, and that is the moment the content is
+    /// made. Null until then, which is what the grid takes for an empty cell.
+    /// </summary>
+    protected override Control GenerateElement(DataGridCell cell, object dataItem)
+    {
+        // A cell that has its template is on screen: the grid asks again when an edit
+        // ends, and shows what it gets at once.
+        if (cell.GetVisualChildren().Any())
+        {
+            return CreateElement(cell, dataItem);
+        }
+
+        cell.TemplateApplied += OnCellFirstShown;
+        return null!;
+    }
+
+    private void OnCellFirstShown(object? sender, TemplateAppliedEventArgs e)
+    {
+        var cell = (DataGridCell)sender!;
+        cell.TemplateApplied -= OnCellFirstShown;
+        // An edit started on a cell never shown before has put its editor here.
+        cell.Content ??= CreateElement(cell, cell.DataContext!);
+    }
+
     // The Binding has an empty Path - it passes the row array straight to the
     // converter and never resolves a member by name, so the reflection/dynamic
     // code the analyzers warn about is never exercised. Safe under trimming/AOT.
@@ -102,7 +132,7 @@ public sealed class ResultTextColumn : DataGridTextColumn
         Justification = "Pathless binding uses a converter only; no reflection member access.")]
     [UnconditionalSuppressMessage("AOT", "IL3050",
         Justification = "Pathless binding uses a converter only; no dynamic code.")]
-    protected override Control GenerateElement(DataGridCell cell, object dataItem)
+    private Control CreateElement(DataGridCell cell, object dataItem)
     {
         // Boolean cells read as a check/cross icon rather than "true"/"false".
         if (_category == PgTypeCategory.Boolean)

@@ -129,6 +129,48 @@ public sealed class QueryHistoryStore(string? filePath = null)
     /// <summary><see cref="Save"/> on the thread pool, in order with <see cref="AppendInBackground"/>.</summary>
     public Task SaveInBackground(IReadOnlyList<QueryHistoryEntry> entries) => Enqueue(() => Save(entries));
 
+    /// <summary>
+    /// The largest file <see cref="LoadsInline"/> says to read on the spot: a typical
+    /// history reads in about a millisecond, and a list that is there at once beats one
+    /// that fills in a moment later.
+    /// </summary>
+    public const long InlineLoadBytes = 64 * 1024;
+
+    /// <summary>
+    /// Whether <see cref="Load"/> is quick enough for the UI thread. The history keeps
+    /// every statement whole, so a few large scripts make it megabytes, which is
+    /// <see cref="LoadInBackground"/>'s job.
+    /// </summary>
+    public bool LoadsInline
+    {
+        get
+        {
+            try
+            {
+                return _filePath is null || new FileInfo(_filePath) is not { Exists: true, Length: > InlineLoadBytes };
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                return true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// <see cref="Load"/> on the thread pool, in order with the queued writes: the list
+    /// holds what was queued before this call and nothing queued after it.
+    /// </summary>
+    public Task<IReadOnlyList<QueryHistoryEntry>> LoadInBackground()
+    {
+        lock (QueueGate)
+        {
+            var load = s_writes.ContinueWith(
+                _ => Load(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+            s_writes = load;
+            return load;
+        }
+    }
+
     private static Task Enqueue(Action write)
     {
         lock (QueueGate)
