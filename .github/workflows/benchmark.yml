@@ -10,8 +10,12 @@ name: Benchmarks
 #
 # Also runnable standalone via workflow_dispatch for ad hoc measurement.
 #
-# Shared runners are noisy: treat the trend and big jumps as signal, not
-# single-digit-percent wiggles between runs.
+# Which machine a job gets moves the absolute numbers more than the code does
+# (two v1.5.0 runs an hour apart: 197 and 239 ms for the same startup). So the
+# job also measures the previous release on the same runner, in turns with this
+# build, and that comparison is the one to read: the table in the job summary,
+# and the second set of charts on the page above. The absolute history is kept
+# for the long trend.
 on:
   workflow_call:
     inputs:
@@ -69,6 +73,9 @@ jobs:
           # github-token input (it puts the token in the remote URL itself), so
           # nothing here needs the token left behind in .git/config.
           persist-credentials: false
+          # The history and the tags: the baseline is found by walking them, and
+          # its source is checked out from this clone.
+          fetch-depth: 0
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
@@ -98,17 +105,30 @@ jobs:
           tar -xzf publish-linux-x64.tar.gz -C prebuilt-publish
           echo "PGNIMBUS_BENCH_PUBLISH_DIR=$PWD/prebuilt-publish/linux-x64" >> "$GITHUB_ENV"
 
+      # The previous release's own linux-x64 package, checked against its
+      # SHA256SUMS.txt. With no such release, or no download, this step says so
+      # and succeeds, and the run below measures this build alone.
+      - name: Fetch the previous release to compare with
+        run: scripts/benchmarks/fetch-baseline.sh "$RUNNER_TEMP/bench-baseline"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # A notable regression against that release is a warning on the run, never
+      # a failure.
       - name: Run benchmarks
         run: scripts/benchmarks/run-benchmarks.sh
         env:
           PGNIMBUS_BENCH_CONN: "Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=postgres"
+          # Two more than the script's default: with 3, noise alone still marks
+          # a metric in most runs (the script's threshold comment has the numbers).
+          PGNIMBUS_BENCH_ROUNDS: "5"
 
       - name: Upload results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bench-results
           path: bench-results/
-          # A few hundred bytes of JSON + summary; the trend that matters is
+          # A few kilobytes of JSON + summary; the trend that matters is
           # appended to gh-pages below and outlives the artifact.
           retention-days: 14
 
@@ -135,8 +155,27 @@ jobs:
           output-file-path: bench-results/benchmarks.json
           github-token: ${{ secrets.GITHUB_TOKEN }}
           auto-push: true
-          # Shared-runner noise: only flag genuinely large regressions, as a
-          # job-summary alert rather than a commit comment.
-          alert-threshold: "150%"
+          # No alerts here: this suite compares with whatever machine the last
+          # release ran on. On v1.5.0, 15 of 27 metrics were over the 150% this
+          # used to set, every one of them noise. The script's own warnings
+          # compare on one machine.
+          comment-on-alert: false
+          fail-on-alert: false
+
+      # The same history for the comparison, as a second suite on the same page:
+      # each metric as a percentage of the release before it (100 = unchanged).
+      # It can't race the step above: the steps run one after the other, and the
+      # action fetches gh-pages again before it commits (and retries a rejected
+      # push). There is no file when there was nothing to compare with.
+      - name: Record comparison history
+        if: inputs.record_history && hashFiles('bench-results/comparison.json') != ''
+        continue-on-error: true
+        uses: benchmark-action/github-action-benchmark@4322e5726e6334590d251fc4f92bec0efafc45dc # v1.22.2
+        with:
+          name: pgNimbus compared with the previous release
+          tool: customSmallerIsBetter
+          output-file-path: bench-results/comparison.json
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          auto-push: true
           comment-on-alert: false
           fail-on-alert: false
