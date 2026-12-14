@@ -4,7 +4,7 @@ Why this was looked at: the release chart showed NativeAOT startup at about
 160 ms up to v0.7.5 and about 200 ms from v0.9.0, and memory at the first frame
 5.5 MB higher in v1.5.0 than in v1.4.1.
 
-All numbers below come from one machine: NativeAOT linux-x64 builds made with one
+All numbers up to the Windows section come from one machine: NativeAOT linux-x64 builds made with one
 SDK, launched in random order under Xvfb, on four CPU threads shared with
 PostgreSQL. They are medians of `PGNIMBUS_STARTUP_PROBE`. CPU is user plus system
 time of the whole process.
@@ -100,6 +100,59 @@ framebuffer's expensive one described above then hits more of the launches. In a
 profile the overlays are 4 to 5 ms of the UI thread; the rest of the difference is
 that the collection hits fewer launches again. About a quarter of the launches of
 the final build still pay for it and take about 190 ms, as before.
+
+## Windows: the probe reads before the first frame
+
+Measured on one Windows 11 PC with an NVIDIA GPU (win-x64 NativeAOT). The probe
+normally reads about 410 ms there, and about 530 ms with 15 MB more in some
+launches. It looked as if moving the overlays made the slow launches more
+frequent: 17 of 40, against 1 to 4 of 40 before.
+
+No launch is slower. In every launch the render thread needs about 130 ms for the
+first frame, because the GPU has no compiled shaders yet. Skia links its GPU
+programs one after the other (`GL_GetProgramiv`, inside
+`gr_direct_context_flush_and_submit`), and for each one ANGLE, which runs OpenGL on
+Direct3D 11, waits for `d3dcompiler_47.dll` to compile the shaders. A sampling
+profile of the shipped binary shows this on the render thread. The 15 MB come with
+it: at the end of the first frame every launch is at about 131 MB.
+
+Meanwhile a window message can make the UI thread wait for that frame
+(`MediaContext.SyncWaitCompositorBatch`). The probe's callback runs either just
+before this wait or just after it. `StartupProbe` assumes that a callback of
+Background priority runs after the first frame is drawn. That is not so here: the
+callback runs after the UI thread has done its part, and the render thread may
+have only started. A UI thread that is a few milliseconds faster or slower changes
+how often each case happens, so the median can jump by 120 ms.
+
+A scratch build that also recorded the end of the first rendered batch, and the
+first batch after the schema tree was filled, gave these numbers. 50 launches
+each, random order, quartiles around the median:
+
+| | Before the startup changes | After |
+|---|---:|---:|
+| Window opened | 376 / 386 / 399 ms | 370 / 380 / 387 ms |
+| Probe's callback | 398 / 411 / 425 ms | 394 / 409 / 524 ms |
+| First frame rendered | 520 / 532 / 549 ms | 515 / 526 / 542 ms |
+| Schema tree rendered | 528 / 540 / 557 ms | 524 / 538 / 552 ms |
+| Launches where the probe read after the frame | 2 | 16 |
+
+So the startup changes are not a slowdown on Windows. They may save a few
+milliseconds, but 6 ms is within the noise of this run (95% interval −16 to +3 ms).
+
+The database has no part in it. With no server listening, the first frame takes
+the same 130 ms after the window opens; there the probe read after the frame in
+all 30 launches, which is why every version showed about 500 ms.
+
+Nothing was changed for this. The time is in Skia, ANGLE and the Direct3D compiler,
+on the render thread, and the app's own code has no part that could move. Two ways
+to make it shorter were not tried: keeping ANGLE's compiled programs on disk between
+launches (whether Avalonia can reach that cache was not checked), and
+drawing the first window with fewer kinds of effects, which would change its look.
+
+To compare two versions on Windows, don't use the probe's median. Wait for the first
+batch instead: `Compositor.RequestCompositionBatchCommitAsync().Rendered`, asked for
+in `Opened`. The published chart is measured on Linux; whether the probe can read
+too early there was not checked.
 
 ## Left alone
 
