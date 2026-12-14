@@ -178,7 +178,7 @@ pass. 1.0.0 found five defects here that no Windows step could have.
       binary, `codesign --verify --deep --strict`, and
       `scripts/release/smoke-launch.sh` on the binary inside the image. The first
       launch of a freshly mounted image takes about 2 s (signature check); a second
-      launch is about 0.2 s, which is the number the public copy quotes.
+      launch is about 0.2 s.
 - [ ] Never test with your own data: `PGNIMBUS_DATA_DIR=<scratch>` and
       `open -n --env PGNIMBUS_DATA_DIR=<scratch> pgNimbus.app`. Quit with
       `osascript -e 'tell application id "com.pgnimbus.app" to quit'`.
@@ -229,7 +229,7 @@ pass. 1.0.0 found five defects here that no Windows step could have.
 - [ ] Read the benchmark job's summary: the table compares this release with the
       previous one on the same runner, and a regression it trusts is also a warning
       on the run. The absolute chart moves with the runner a release got, but the
-      public copy says "about 0.2 s" for startup, so that has to stay true.
+      public copy says "0.2 s on Linux" for startup, so that has to stay true.
 - [ ] Landing page and docs, if an install channel or a headline feature changed.
 
 ## 6. After
