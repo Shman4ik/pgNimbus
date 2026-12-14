@@ -497,6 +497,53 @@ public class MenuTests
     }
 
     /// <summary>
+    /// The whole row answers a right-click, not only its text and icon: past the
+    /// name, in the indent before it, and through the keyboard's menu key.
+    /// </summary>
+    [Test]
+    public async Task A_tree_row_opens_its_menu_from_its_blank_part_and_the_menu_key()
+    {
+        await Ui.Run(async () =>
+        {
+            var (window, _) = Scenarios.Shell();
+            Ui.Show(window);
+            var tree = window.GetVisualDescendants().OfType<TreeView>().First(t => t.Name == "SchemaTreeView");
+
+            async Task Opens(string name, Func<object?, bool> node)
+            {
+                var row = tree.GetVisualDescendants().OfType<TreeViewItem>().First(i => node(i.DataContext));
+                var header = row.HeaderPresenter!;
+                var root = header.GetVisualDescendants().OfType<Panel>().First(p => RowMenu.For(p) is not null);
+                var middle = header.TranslatePoint(new Point(0, header.Bounds.Height / 2), window)!.Value.Y;
+                var start = header.TranslatePoint(default, window)!.Value.X;
+
+                foreach (var x in new[] { start + header.Bounds.Width - 3, start - 3 })
+                {
+                    window.MouseDown(new Point(x, middle), MouseButton.Right);
+                    window.MouseUp(new Point(x, middle), MouseButton.Right);
+                    Ui.Settle();
+                    await Assert.That(root.ContextMenu!.IsOpen).IsTrue().Because($"{name}, right-click at {x - start}");
+                    root.ContextMenu.Close();
+                    Ui.Settle();
+                }
+
+                row.Focus(NavigationMethod.Tab);
+                window.KeyPress(Key.Apps, RawInputModifiers.None, PhysicalKey.ContextMenu, null);
+                window.KeyRelease(Key.Apps, RawInputModifiers.None, PhysicalKey.ContextMenu, null);
+                Ui.Settle();
+                await Assert.That(root.ContextMenu!.IsOpen).IsTrue().Because($"{name}, menu key");
+                await Assert.That(root.ContextMenu.Placement).IsEqualTo(PlacementMode.Pointer);
+                root.ContextMenu.Close();
+                Ui.Settle();
+            }
+
+            await Opens("schema", n => n is SchemaNode { IsExpanded: true });
+            await Opens("table", n => n is TableNode { Name: "customers" });
+            window.Close();
+        });
+    }
+
+    /// <summary>
     /// The context menu a tree row carries (a table's is built on demand, RowMenu), opened and closed once so
     /// its items' bindings (the IsVisible ones) have been evaluated against the
     /// row: an unopened menu has no data context to bind to yet.

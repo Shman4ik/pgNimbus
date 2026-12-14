@@ -1087,6 +1087,9 @@ Three rules about it:
    Every menu label is Title Case on every platform (DESIGN.md rule 18): the
    native menu bar already was, and the context menus under it said "Copy name"
    and "Drop schema...". `MenuTests` pins the schema and relation menus.
+   A tree row's menu opens from anywhere on the row and from the keyboard's menu
+   key (`SchemaTreePanel.OnSchemaTreeContextRequested`, 2026-12): a template root
+   answers the pointer only over its text and icons.
    "New Table…" is deliberately a `CREATE TABLE` template opened in a new tab
    (`Schema/DdlTemplates`, Core-pure and unit-tested), not a dialog: a form that
    can only express the column types a combo box lists is a worse tool than the
