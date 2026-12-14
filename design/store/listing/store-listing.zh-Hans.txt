@@ -1,6 +1,7 @@
 pgNimbus Microsoft Store listing, Chinese (Simplified), zh-Hans
-For version 1.4.0. Prepared 2026-11-19 from the English listing
-(store-listing.txt); already entered in the draft submission in Partner Center.
+For version 1.5.0. Prepared 2026-12-14 from the English listing
+(store-listing.txt, which lists what changed). What's new is already entered in
+the 1.5.0 draft submission in Partner Center; the startup time is not.
 Terms follow the app's own Strings.zh-Hans.resx (命令面板, 安全模式, 暂存,
 模式树, Query Lab kept in English). Worth a read by a native speaker.
 
@@ -10,7 +11,7 @@ English set rendered with the Chinese interface (Marketing.Publish with
 --language). Copyright and "Developed by" as in English.
 
 ===== DESCRIPTION =====
-pgNimbus 是一款适用于 Windows 的快速、免费的 PostgreSQL（Postgres）图形客户端和 SQL 编辑器。它大约 0.2 秒即可启动，查询还在运行时就开始显示行，并且只会把你的数据发送到你所连接的服务器。它以 MIT 许可证开源，无需账号，没有遥测，也没有云端。
+pgNimbus 是一款适用于 Windows 的快速、免费的 PostgreSQL（Postgres）图形客户端和 SQL 编辑器。它大约半秒即可启动，查询还在运行时就开始显示行，并且只会把你的数据发送到你所连接的服务器。它以 MIT 许可证开源，无需账号，没有遥测，也没有云端。
 
 更快写出 SQL，更早看到结果
 
@@ -50,12 +51,19 @@ pgNimbus 采用 MIT 许可证，使用 .NET 和 Avalonia 构建，是 NativeAOT 
 ===== END DESCRIPTION =====
 
 ===== WHAT'S NEW IN THIS VERSION =====
-pgNimbus 现已支持俄语、简体中文、德语、法语和西班牙语。你可以在连接窗口或设置中选择语言，立即生效，无需重启。
-其他新增：可在模式树中打开索引或触发器的源码；支持客户端证书，以及每个连接各自的语句超时和锁超时；语句执行失败时，编辑器中会标出出错的位置；表上新增“维护”子菜单；可在标题栏切换到服务器上的其他数据库；支持 PostgreSQL 12 和 13。关闭窗口时，如果有暂存的更改、未结束的事务或正在运行的查询，现在会先询问。
+pgNimbus 1.5.0 新增对 PostgreSQL 19 的支持。你的连接、查询和设置都会保留。
+
+• 支持 PostgreSQL 19。应用已在 PostgreSQL 12 到 19 上测试。
+• 在 PostgreSQL 19 上执行 EXPLAIN ANALYZE 时会同时请求新的 IO 数据，从磁盘读取的扫描会显示预取距离和 I/O 请求。从 19 粘贴的计划也能读取其中的 IO、WAL 和 Memoize 行。
+• PostgreSQL 19 上的“慢查询”会显示预备语句有多少次调用使用了缓存的通用计划，多少次使用了自定义计划。将鼠标悬停在“调用次数”单元格上即可查看。
+• 自动补全和格式化支持新的语句和子句：REPACK、WAIT FOR LSN、ON CONFLICT DO SELECT、IGNORE NULLS 与 RESPECT NULLS、ALTER CONSTRAINT … ENFORCED，以及 CHECKPOINT 和 COPY 的新选项。
+• 当电脑上没有能备份该服务器的 pg_dump 时，“备份”会推荐安装 pg_dump 19。
+
+修复：在 PostgreSQL 19 上，“慢查询”不再列出 pgNimbus 自身的目录查询。格式化时，ON CONFLICT … DO UPDATE 和 FOR UPDATE 中的 UPDATE 不再换行。已更新到 Npgsql 11、Avalonia 12.2.1 和 .NET 11.0.1。
 ===== END WHAT'S NEW =====
 
 ===== PRODUCT FEATURES (one line per box, 20 boxes) =====
-免费开源（MIT）。约 0.2 秒启动。无需账号，无遥测，无云端
+免费开源（MIT）。约半秒启动。无需账号，无遥测，无云端
 查询运行时结果实时流入网格，按 Esc 在服务器上取消
 像 PostgreSQL 一样理解 SQL 的自动补全：search_path、子查询、CTE，每个外键一个 JOIN ... ON
 安全模式：暂存编辑、插入和删除，审阅确切的 SQL，带冲突检查地作为一个事务提交
@@ -78,7 +86,7 @@ TLS 最高支持 Verify full，可用自己的根证书，密码由 Windows DPAP
 ===== END PRODUCT FEATURES =====
 
 ===== SHORT DESCRIPTION =====
-适用于 Windows 的快速、免费、开源的 PostgreSQL（Postgres）图形客户端和 SQL 编辑器。约 0.2 秒启动，查询运行时即时显示结果，数据只发送到你所连接的服务器。安全模式、计划对比、备份与还原，无遥测。
+适用于 Windows 的快速、免费、开源的 PostgreSQL（Postgres）图形客户端和 SQL 编辑器。约半秒启动，查询运行时即时显示结果，数据只发送到你所连接的服务器。安全模式、计划对比、备份与还原，无遥测。
 ===== END SHORT DESCRIPTION =====
 
 ===== SEARCH TERMS =====
