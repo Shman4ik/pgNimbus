@@ -39,6 +39,34 @@ public partial class SchemaTreePanel : UserControl
         SchemaTreeView.AddHandler(InputElement.PointerPressedEvent, OnSchemaTreePointerPressed, RoutingStrategies.Tunnel);
         SchemaTreeView.AddHandler(InputElement.PointerMovedEvent, OnSchemaTreePointerMoved, RoutingStrategies.Tunnel);
         SchemaTreeView.AddHandler(InputElement.PointerReleasedEvent, (_, _) => _treeDragCandidate = null, RoutingStrategies.Tunnel);
+
+        SchemaTreeView.ContextRequested += OnSchemaTreeContextRequested;
+    }
+
+    // Each node template carries its own menu, but a template root answers the
+    // pointer only over its text and icons: a right-click on the rest of the row
+    // (past the name, the indent, the padding) and the keyboard's menu key, which
+    // asks on the row itself, opened nothing. Whatever the template did not take
+    // arrives here and opens the same menu for the row it came from.
+    private void OnSchemaTreeContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (e.Handled
+            || (e.Source as Visual)?.FindAncestorOfType<TreeViewItem>(includeSelf: true) is not { HeaderPresenter: { } header }
+            || header.GetVisualDescendants().OfType<Control>().FirstOrDefault(c => RowMenu.For(c) is not null) is not { ContextMenu: { } menu } root)
+        {
+            return;
+        }
+
+        // The menu key has no pointer to open at, so the menu goes under the row.
+        var placement = menu.Placement;
+        if (!e.TryGetPosition(root, out _))
+        {
+            menu.Placement = PlacementMode.Bottom;
+        }
+
+        menu.Open(root);
+        menu.Placement = placement;
+        e.Handled = true;
     }
 
     private SchemaTreeViewModel? Model => DataContext as SchemaTreeViewModel;
