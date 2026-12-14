@@ -25,9 +25,13 @@ needs a model that can drive the desktop.
 - [ ] Pick the version. A new user-visible feature is a minor bump, fixes only
       a patch bump. Nothing in the repo needs a hand edit: the tag drives
       `$VERSION` everywhere (`.github/actions/version/action.yml`).
-- [ ] Draft release notes from the merged PRs: New / Improved / Fixed, written
-      for users. Run them through the `humanizer` skill (no em or en dashes).
-      Build and CI internals don't belong in them.
+- [ ] Write the release notes from the merged PRs in
+      `.github/release-notes/vX.Y.Z.md` and merge them to `main` before the
+      rehearsal: New / Improved / Fixed, written for users, ending with the
+      `**Full changelog**` compare link (`v1.5.0.md` is the shape). Run them
+      through the `humanizer` skill (no em or en dashes). Build and CI internals
+      don't belong in them. The release is published with this file, and
+      GitHub's mail to watchers is sent once, at that moment.
 
 ## 2. Automated gates
 
@@ -212,7 +216,8 @@ pass. 1.0.0 found five defects here that no Windows step could have.
 - [ ] Tag `vX.Y.Z` on `main` and push it. The pipeline refuses a tag on any
       commit that is not on `main`. Watch `release.yml`: every package is
       launched before it ships, so a red smoke step is a real failure.
-- [ ] Paste the release notes into the GitHub release.
+- [ ] Read the published release page. Editing it fixes the page, not the mail
+      already sent; fold any correction back into the notes file.
 - [ ] Microsoft Store: download the `windows-msix` artifact (kept 7 days) and
       upload the `.msixbundle` in it on Partner Center's Packages page. The package
       table must list an x64 and an arm64 package. The first bundle submission must also remove
