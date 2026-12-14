@@ -69,5 +69,22 @@ internal static class Program
         .WithInterFont()
         .WithNimbusFonts()
         .WithLanguageFonts()
-        .LogToTrace();
+        .LogToTraceInDebug();
+
+    /// <summary>
+    /// Avalonia's own warnings, in a Debug build only. A shipped build's trace output
+    /// goes nowhere anyone reads it, and the sink still formats every entry: on Linux
+    /// without a GPU, Avalonia logs the OpenGL attempt it gave up on with the
+    /// exception, and that one stack trace, the first in the process, makes NativeAOT
+    /// sort the names of every method in the app. 12 ms of each launch
+    /// (docs/dev/design/startup-2026-12.md). Crashes have their own log (CrashReporter).
+    /// </summary>
+    private static AppBuilder LogToTraceInDebug(this AppBuilder builder)
+    {
+#if DEBUG
+        return builder.LogToTrace();
+#else
+        return builder;
+#endif
+    }
 }

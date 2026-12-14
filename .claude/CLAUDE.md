@@ -1813,13 +1813,17 @@ Three rules about it:
    window-central like `QueryEditorPanel` (it inherits the `MainViewModel`
    DataContext and tracks the active tab itself). The cell inspector overlay is
    *defined* inside `ResultsGridPanel` (it owns the JSON editor, its two-way
-   sync, and its highlighting) but **reparented into the window's root `Grid`**
-   at attach time (`HoistCellInspectorToWindowRoot`) so its scrim and centered
+   sync, and its highlighting) but **hosted in the window's root `Grid`** (row
+   details too), so its scrim and centered
    card cover the whole window and center in the middle — a child overlay would
    otherwise be clipped to the panel's results-pane row. It ends up a sibling of
    the command-palette overlay there; the root inherits the window's
    `MainViewModel` DataContext, so the `{Binding CellInspector…}` paths resolve
-   unchanged. **Extraction landmine: a panel's constructor can't see app-level
+   unchanged. Both join the tree the first time they open (`ShowOverlay`,
+   2026-12), never at startup: a hidden element is styled like a shown one, and the
+   two cost every launch about 5 ms of UI-thread work
+   ([`startup-2026-12.md`](../docs/dev/design/startup-2026-12.md)). So code and tests
+   can't find them in the visual tree before that. **Extraction landmine: a panel's constructor can't see app-level
    resources.** `TryFindResource` walks the logical parent chain, and a
    `UserControl` under construction has none — only a `TopLevel` has the
    `Application` wired in as its styling parent from the start. So code moved

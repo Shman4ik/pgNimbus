@@ -475,7 +475,7 @@
             Row details (Ctrl/Cmd+I): the current row as a form, as a card over the
             whole window like the cell inspector below — a panel you open, use and
             dismiss (DESIGN rule 13), so the grid never gives up width to it.
-            Hoisted into the window root at attach time with the inspector, and
+            Hosted in the window root from its first opening, like the inspector, and
             *before* it, so an Inspect from a field opens the inspector on top.
             The scrim closes it; unstaged edits survive that, in the view model.
         -->
@@ -499,8 +499,8 @@
             client-side validation, and Save through the same cast-to-jsonb path an
             inline grid edit uses. Centered-overlay-over-scrim shape, closed by the
             scrim, the × button, or Esc (the last handled by MainWindow's OnKeyDown).
-            Defined here but reparented into the window's root Grid at attach time
-            (HoistCellInspectorToWindowRoot) so it covers the whole window and
+            Defined here but hosted in the window's root Grid from its first opening
+            (ResultsGridPanel.ShowOverlay) so it covers the whole window and
             centers in the middle, not just this panel's results row.
 
             A JSON value gets a larger card (up to 1040 wide and the window's
@@ -508,8 +508,8 @@
             660 x 580 a jsonb value of any size was mostly scrolling. Anything
             else keeps the old size. Both shrink with a small window instead of
             running past its edges. The sizes are styles on the card itself,
-            because the overlay leaves this panel's logical tree when it is
-            hoisted, and with it the panel's styles.
+            because the overlay is not in this panel's logical tree, and so
+            has none of the panel's styles.
         -->
         <Border Name="CellInspectorOverlay"
                 IsVisible="{Binding CellInspector.IsOpen}"
