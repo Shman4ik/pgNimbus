@@ -1448,8 +1448,7 @@ amber and reads <strong>read-only not applied</strong>. The results grid stays r
 but SQL you run can change data, so don't count on the profile's protection
 for that session.</p>
 <p>This guards against mistakes. It isn't a permission. A statement can still
-switch it off for its own session with <code>SET default_transaction_read_only =
-off</code>. To make writes impossible, connect as a role that has no write
+switch it off for its own session with <code>SET default_transaction_read_only = off</code>. To make writes impossible, connect as a role that has no write
 privileges.</p>
 <h2 id="timeouts">Timeouts<a class="headerlink" href="#timeouts" title="Permanent link">&para;</a></h2>
 <p>Open <strong>Advanced</strong> under the form to give a profile a <strong>Statement Timeout</strong> and
