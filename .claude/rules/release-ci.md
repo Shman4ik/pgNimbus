@@ -488,7 +488,7 @@ pinned NuGet sources):
 - **Pinned inputs** (2026-09, audit finding 5). Every `uses:` in
   `.github/workflows/` and `.github/actions/` is a full 40-character commit
   SHA with a `# vX.Y.Z` comment; Dependabot's `github-actions` ecosystem
-  (`.github/dependabot.yml`, already configured) moves the SHA and the comment
+  (`.github/dependabot.yml`, monthly since 2026-12-29) moves the SHA and the comment
   together, so a pin is never a freeze. Two of the actions were pinned to
   *branches* before this (`dependency-review-action@v5`,
   `github-action-benchmark@v1`, the latter running with `contents: write`
