@@ -1,13 +1,17 @@
 name: CI
 
-# The PR/push quality gate: does it build, do the tests pass. Release
-# packaging lives in release.yml (tag-triggered) — this stays fast and
-# runs on every change instead.
+# The PR quality gate: does it build, do the tests pass. Release packaging
+# lives in release.yml (tag-triggered) — this stays fast and runs on every
+# change instead.
+#
+# There is no push-to-main trigger (removed 2026-12-29, as in kubeNimbus): the
+# merge commit is code its PR just built, and the second run cost about 12
+# minutes to say so again. The cost, stated: two PRs that each passed alone but
+# clash together are found by the next PR, or by the run started by hand before
+# a release (docs/dev/RELEASE-CHECKLIST.md, section 2).
 on:
-  push:
-    branches:
-      - main
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read

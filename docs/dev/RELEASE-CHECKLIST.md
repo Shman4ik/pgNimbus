@@ -35,7 +35,9 @@ needs a model that can drive the desktop.
 
 ## 2. Automated gates
 
-- [ ] `main` is green: `gh run list --branch main --limit 10` (ci, docs).
+- [ ] `main` is green: CI does not run on a merge, so start it with
+      `gh workflow run ci.yml --ref main`, then
+      `gh run list --branch main --limit 10` (ci, docs).
 - [ ] No open bug that is a crash, data loss, broken install or security issue:
       `gh issue list --state open`. Triage anything new since the last release.
 - [ ] No open security alerts: Dependabot

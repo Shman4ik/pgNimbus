@@ -1,9 +1,13 @@
 version: 2
+# Monthly, both ecosystems (2026-12-29, as in kubeNimbus): merges have slowed
+# down, and every update PR costs a CI run and a review. This paces version
+# updates only. A security update ignores the schedule and opens as soon as an
+# advisory has a fixed version.
 updates:
   - package-ecosystem: nuget
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     groups:
       # Avalonia packages version-lockstep with each other; one PR per bump.
       avalonia:
@@ -18,10 +22,10 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     groups:
       # Action bumps are reviewed the same way whichever action moved; one PR
-      # (and one CI run) per week instead of one per action.
+      # (and one CI run) per month instead of one per action.
       actions:
         patterns:
           - "*"
