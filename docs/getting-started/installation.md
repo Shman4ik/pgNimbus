@@ -10,7 +10,7 @@ the most polished. The macOS and Linux builds are early beta.
 The Store package is signed by Microsoft and updates itself, so there are no
 SmartScreen warnings and nothing to re-download by hand.
 
-[Get pgNimbus on the Microsoft Store](https://apps.microsoft.com/detail/9N6SZT42XJ24)
+[Get pgNimbus on the Microsoft Store](https://apps.microsoft.com/detail/9N6SZT42XJ24?cid=docs)
 
 ### WinGet
 
